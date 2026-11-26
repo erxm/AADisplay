@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -15,6 +16,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -23,6 +25,7 @@ import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.topjohnwu.superuser.Shell
@@ -82,10 +85,14 @@ class MainActivity :
 
     private var launcherOptions: List<LauncherOption> = emptyList()
     private var launcherDisplayToPackage: Map<String, String> = emptyMap()
+    private var displayAppOptions: List<LauncherOption> = emptyList()
+    private var displayAppDisplayToPackage: Map<String, String> = emptyMap()
+    private var displayAppPackageToDisplay: Map<String, String> = emptyMap()
     private var delayOptions: List<DelayOption> = emptyList()
     private var delayDisplayToSeconds: Map<String, Int> = emptyMap()
     private var defaultHomePackage: String? = null
     private var savedLauncherPackage: String? = null
+    private var savedCarDisplayAppPackage: String = ""
     private var savedDelayDestroyTime: Int = 180
     private var savedAutoOpen: Boolean = false
 
@@ -253,6 +260,15 @@ class MainActivity :
         }
         baseBinding.bottomNav.selectedItemId = R.id.nav_home
 
+        // edge-to-edge 下 adjustResize 不会自动收缩窗口，自定义延迟输入框需要手动避让 IME。
+        ViewCompat.setOnApplyWindowInsetsListener(baseBinding.pageContainer) { view, insets ->
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            baseBinding.bottomNav.visibility = if (imeBottom > 0) View.GONE else View.VISIBLE
+            view.updatePadding(bottom = imeBottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(baseBinding.pageContainer)
+
         baseBinding.rowAboutGithub.setOnClickListener {
             openGithub()
         }
@@ -335,6 +351,25 @@ class MainActivity :
             }
         }
 
+        baseBinding.actvCarDisplayApp.apply {
+            inputType = InputType.TYPE_NULL
+            keyListener = null
+            threshold = 0
+            isCursorVisible = false
+            isLongClickable = false
+            showSoftInputOnFocus = false
+            setTextIsSelectable(false)
+            setOnClickListener {
+                showAllCarDisplayAppOptions()
+            }
+            setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) showAllCarDisplayAppOptions()
+            }
+            setOnItemClickListener { _, _, _, _ ->
+                updateSaveButtonState()
+            }
+        }
+
         baseBinding.actvDelayDestroyTime.apply {
             inputType = InputType.TYPE_NULL
             keyListener = null
@@ -354,14 +389,46 @@ class MainActivity :
                     validateDelaySelection(showError = true)
                 }
             }
-            setOnItemClickListener { _, _, _, _ ->
+            setOnItemClickListener { _, _, position, _ ->
+                val label = (adapter as? ArrayAdapter<*>)?.getItem(position)?.toString()
+                val custom = label == getString(R.string.delay_custom)
+                updateCustomDelayVisibility(focus = custom)
                 validateDelaySelection(showError = false)
                 updateSaveButtonState()
             }
         }
 
+        baseBinding.etCustomDelay.doAfterTextChanged {
+            validateDelaySelection(showError = false)
+            updateSaveButtonState()
+        }
+        baseBinding.etCustomDelay.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                // 直接点输入框时也要在 IME 弹出后滚进可视区域。
+                baseBinding.etCustomDelay.postDelayed({
+                    baseBinding.etCustomDelay.requestRectangleOnScreen(
+                        Rect(0, 0, baseBinding.etCustomDelay.width, baseBinding.etCustomDelay.height + 120),
+                        true,
+                    )
+                    Log.d(TAG, "custom delay focus scrollY=${baseBinding.pageHome.scrollY}")
+                }, 350)
+            } else {
+                validateDelaySelection(showError = true)
+            }
+        }
+
+        baseBinding.btnApplyCustomDelay.setOnClickListener {
+            persistSettings()
+            getSystemService(InputMethodManager::class.java)
+                .hideSoftInputFromWindow(baseBinding.etCustomDelay.windowToken, 0)
+            baseBinding.etCustomDelay.clearFocus()
+        }
+
         baseBinding.rowLauncher.setOnClickListener {
             showAllLauncherOptions()
+        }
+        baseBinding.rowCarDisplayApp.setOnClickListener {
+            showAllCarDisplayAppOptions()
         }
         baseBinding.rowDelay.setOnClickListener {
             showAllDelayOptions()
@@ -501,11 +568,14 @@ class MainActivity :
     private fun refreshSettingControls() {
         savedAutoOpen = AADisplayConfig.AutoOpen.get(appConfig)
         savedLauncherPackage = AADisplayConfig.LauncherPackage.get(appConfig)?.trim().orEmpty()
+        savedCarDisplayAppPackage =
+            AADisplayConfig.CarDisplayAppPackage.get(appConfig)?.trim().orEmpty()
         savedDelayDestroyTime = AADisplayConfig.DelayDestroyTime.get(appConfig)
         baseBinding.switchAutoOpen.isChecked = savedAutoOpen
 
         detectLauncherEnvironment()
         bindLauncherDropdown()
+        bindCarDisplayAppDropdown()
         bindDelayDropdown()
 
         val configuredLauncher = savedLauncherPackage.orEmpty()
@@ -518,13 +588,25 @@ class MainActivity :
             baseBinding.actvLauncherPackage.setText("", false)
         }
 
+        val displayAppText = if (savedCarDisplayAppPackage.isEmpty()) {
+            getString(R.string.car_display_app_none)
+        } else {
+            displayAppPackageToDisplay[savedCarDisplayAppPackage] ?: savedCarDisplayAppPackage
+        }
+        baseBinding.actvCarDisplayApp.setText(displayAppText, false)
+        Log.d(
+            TAG,
+            "car display app: saved=$savedCarDisplayAppPackage text=$displayAppText options=${displayAppOptions.size}",
+        )
+
         val selectedDelay = delayOptions.firstOrNull { it.seconds == savedDelayDestroyTime }
-            ?: delayOptions.firstOrNull()
         if (selectedDelay != null) {
             baseBinding.actvDelayDestroyTime.setText(selectedDelay.label, false)
         } else {
-            baseBinding.actvDelayDestroyTime.setText("", false)
+            baseBinding.actvDelayDestroyTime.setText(getString(R.string.delay_custom), false)
+            baseBinding.etCustomDelay.setText(savedDelayDestroyTime.toString())
         }
+        updateCustomDelayVisibility(focus = false)
 
         validateLauncherSelection()
         validateDelaySelection(showError = false)
@@ -534,23 +616,9 @@ class MainActivity :
     private fun detectLauncherEnvironment() {
         val pm = packageManager
         launcherOptions = queryLauncherOptions(pm)
+        displayAppOptions = queryDisplayAppOptions(pm)
 
         defaultHomePackage = resolveDefaultHomePackageFallback(pm)
-
-        val homeDisplay = defaultHomePackage?.let { pkg ->
-            launcherOptions.firstOrNull { it.packageName == pkg }?.displayName
-                ?: runCatching {
-                    val appInfo = pm.getApplicationInfo(pkg, 0)
-                    "${pm.getApplicationLabel(appInfo)} ($pkg)"
-                }.getOrDefault(pkg)
-        }
-
-        baseBinding.tvDefaultHome.text = if (!homeDisplay.isNullOrBlank()) {
-            getString(R.string.default_home_detected, homeDisplay)
-        } else {
-            getString(R.string.default_home_unknown)
-        }
-
     }
 
     private fun bindLauncherDropdown() {
@@ -563,6 +631,46 @@ class MainActivity :
         baseBinding.actvLauncherPackage.setAdapter(adapter)
     }
 
+    /** 所有带启动入口的应用，供「车机显示应用」选择；不限定 HOME 桌面。 */
+    private fun queryDisplayAppOptions(pm: PackageManager): List<LauncherOption> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val candidates = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(
+                intent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        }
+        return candidates.mapNotNull { resolveInfo ->
+            val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
+            val pkg = activityInfo.packageName?.trim().orEmpty()
+            if (pkg.isBlank() || pkg == packageName || pkg == "android" ||
+                pkg == "com.android.systemui"
+            ) {
+                return@mapNotNull null
+            }
+            val label = resolveInfo.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+            LauncherOption(pkg, label)
+        }.distinctBy { it.packageName }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+    }
+
+    private fun bindCarDisplayAppDropdown() {
+        // 应用名可能重复，统一带包名，避免下拉选项无法区分。
+        val entries = displayAppOptions.map { option ->
+            val display = "${option.label} (${option.packageName})"
+            display to option.packageName
+        }
+        displayAppDisplayToPackage = entries.toMap()
+        displayAppPackageToDisplay = entries.associate { (display, pkg) -> pkg to display }
+        val labels = listOf(getString(R.string.car_display_app_none)) + entries.map { it.first }
+        baseBinding.actvCarDisplayApp.setAdapter(
+            ArrayAdapter(this, android.R.layout.simple_list_item_1, labels),
+        )
+    }
+
     private fun bindDelayDropdown() {
         delayOptions = listOf(
             DelayOption(60, getString(R.string.delay_60_seconds)),
@@ -573,7 +681,7 @@ class MainActivity :
         val adapter = ArrayAdapter(
             this,
             android.R.layout.simple_list_item_1,
-            delayOptions.map { it.label }
+            delayOptions.map { it.label } + getString(R.string.delay_custom),
         )
         baseBinding.actvDelayDestroyTime.setAdapter(adapter)
     }
@@ -585,6 +693,17 @@ class MainActivity :
         adapter.filter.filter(null)
         val actv = baseBinding.actvLauncherPackage
         actv.dropDownWidth = baseBinding.rowLauncher.width.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - (64 * resources.displayMetrics.density).toInt())
+        if (!actv.isFocused) actv.requestFocus()
+        actv.showDropDown()
+    }
+
+    private fun showAllCarDisplayAppOptions() {
+        @Suppress("UNCHECKED_CAST")
+        val adapter = baseBinding.actvCarDisplayApp.adapter as? ArrayAdapter<String> ?: return
+        adapter.filter.filter(null)
+        val actv = baseBinding.actvCarDisplayApp
+        actv.dropDownWidth = baseBinding.rowCarDisplayApp.width.takeIf { it > 0 }
             ?: (resources.displayMetrics.widthPixels - (64 * resources.displayMetrics.density).toInt())
         if (!actv.isFocused) actv.requestFocus()
         actv.showDropDown()
@@ -725,9 +844,50 @@ class MainActivity :
         return launcherOptions.firstOrNull { it.packageName == raw }?.packageName
     }
 
+    private fun isCustomDelaySelected(): Boolean =
+        baseBinding.actvDelayDestroyTime.text?.toString()?.trim() == getString(R.string.delay_custom)
+
+    private fun updateCustomDelayVisibility(focus: Boolean) {
+        val custom = isCustomDelaySelected()
+        baseBinding.llCustomDelay.visibility = if (custom) View.VISIBLE else View.GONE
+        val imm = getSystemService(InputMethodManager::class.java)
+        if (custom) {
+            if (baseBinding.etCustomDelay.text.isNullOrBlank()) {
+                baseBinding.etCustomDelay.setText(savedDelayDestroyTime.toString())
+            }
+            if (focus) {
+                baseBinding.etCustomDelay.requestFocus()
+                baseBinding.etCustomDelay.post {
+                    imm.showSoftInput(baseBinding.etCustomDelay, InputMethodManager.SHOW_IMPLICIT)
+                }
+                // IME 弹出后窗口会收缩，确保输入框滚进可视区域。
+                baseBinding.etCustomDelay.postDelayed({
+                    baseBinding.etCustomDelay.requestRectangleOnScreen(
+                        Rect(0, 0, baseBinding.etCustomDelay.width, baseBinding.etCustomDelay.height + 120),
+                        true,
+                    )
+                    Log.d(TAG, "custom delay visible, scrollY=${baseBinding.pageHome.scrollY}")
+                }, 350)
+            }
+        } else {
+            baseBinding.etCustomDelay.clearFocus()
+            imm.hideSoftInputFromWindow(baseBinding.etCustomDelay.windowToken, 0)
+        }
+    }
+
+    private fun resolveSelectedCarDisplayAppPackage(): String {
+        val raw = baseBinding.actvCarDisplayApp.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty() || raw == getString(R.string.car_display_app_none)) return ""
+        // 已卸载但仍是已保存值时才回退到原包名，避免静默清空。
+        return displayAppDisplayToPackage[raw] ?: savedCarDisplayAppPackage
+    }
+
     private fun resolveSelectedDelaySeconds(): Int? {
         val raw = baseBinding.actvDelayDestroyTime.text?.toString()?.trim().orEmpty()
         if (raw.isBlank()) return null
+        if (raw == getString(R.string.delay_custom)) {
+            return baseBinding.etCustomDelay.text?.toString()?.trim()?.toIntOrNull()
+        }
         delayDisplayToSeconds[raw]?.let { return it }
         return delayOptions.firstOrNull { it.label == raw }?.seconds
     }
@@ -761,7 +921,7 @@ class MainActivity :
 
     private fun validateDelaySelection(showError: Boolean): Boolean {
         val value = resolveSelectedDelaySeconds()
-        val valid = value != null && delayOptions.any { it.seconds == value }
+        val valid = value != null && value in 10..86400
         if (!valid && showError) {
             baseBinding.tvDelayError.visibility = View.VISIBLE
         } else if (valid) {
@@ -779,12 +939,14 @@ class MainActivity :
         }
 
         val launcherPackage = resolveSelectedLauncherPackage() ?: return
+        val carDisplayApp = resolveSelectedCarDisplayAppPackage()
         val delay = resolveSelectedDelaySeconds() ?: return
 
         val settingsSaved = appConfig.edit()
             .putBoolean(AADisplayConfig.AutoOpen.key, baseBinding.switchAutoOpen.isChecked)
             .putString(AADisplayConfig.LauncherPackage.key, launcherPackage)
             .putString(AADisplayConfig.HomePackage.key, launcherPackage)
+            .putString(AADisplayConfig.CarDisplayAppPackage.key, carDisplayApp)
             .putString(AADisplayConfig.DelayDestroyTime.key, delay.toString())
             .commit()
 
@@ -797,6 +959,7 @@ class MainActivity :
 
         savedAutoOpen = baseBinding.switchAutoOpen.isChecked
         savedLauncherPackage = launcherPackage
+        savedCarDisplayAppPackage = carDisplayApp
         savedDelayDestroyTime = delay
         Toast.makeText(this, getString(R.string.settings_saved_successfully), Toast.LENGTH_SHORT).show()
         updateSaveButtonState()
@@ -814,9 +977,11 @@ class MainActivity :
     private fun hasPendingChanges(): Boolean {
         val currentAutoOpen = baseBinding.switchAutoOpen.isChecked
         val currentLauncher = resolveSelectedLauncherPackage()
+        val currentCarDisplayApp = resolveSelectedCarDisplayAppPackage()
         val currentDelay = resolveSelectedDelaySeconds()
         return currentAutoOpen != savedAutoOpen ||
             currentLauncher != savedLauncherPackage ||
+            currentCarDisplayApp != savedCarDisplayAppPackage ||
             currentDelay != savedDelayDestroyTime
     }
 

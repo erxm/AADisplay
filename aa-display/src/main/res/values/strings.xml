@@ -60,6 +60,9 @@
     <string name="default_launch_package_title">投屏首选应用</string>
     <string name="default_launch_package_summary">AADisplay 启动后在虚拟屏上打开的应用</string>
     <string name="default_launch_package_empty">请选择投屏首选应用</string>
+    <string name="car_display_app_title">车机显示应用</string>
+    <string name="car_display_app_summary">投屏建立后自动打开的应用；不选则只显示桌面</string>
+    <string name="car_display_app_none">不额外启动</string>
     <string name="default_home_detected">系统默认桌面：%1$s</string>
     <string name="default_home_unknown">系统默认桌面：未检测到</string>
     <string name="launcher_list_missing">未检测到任何桌面应用</string>
@@ -70,6 +73,9 @@
     <string name="delay_destroy_time_title">延迟销毁时间</string>
     <string name="delay_destroy_time_summary">断开投屏后延迟回收虚拟屏的时间</string>
     <string name="delay_destroy_time_invalid">请选择有效的延迟销毁时间</string>
+    <string name="delay_custom">自定义…</string>
+    <string name="delay_custom_hint">自定义秒数（10–86400）</string>
+    <string name="custom_delay_apply">应用</string>
     <string name="delay_60_seconds">60 秒</string>
     <string name="delay_120_seconds">120 秒</string>
     <string name="delay_180_seconds">180 秒</string>

@@ -345,12 +345,11 @@
                                     android:text="@string/default_launch_package_title" />
 
                                 <com.google.android.material.textview.MaterialTextView
-                                    android:id="@+id/tv_default_home"
                                     style="@style/Miuix.ItemSummary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:maxLines="2"
-                                    tools:text="系统默认桌面：com.miui.home" />
+                                    android:text="@string/default_launch_package_summary" />
                             </LinearLayout>
 
                             <com.google.android.material.textfield.MaterialAutoCompleteTextView
@@ -392,6 +391,79 @@
                             android:visibility="gone"
                             tools:text="该应用可以安全用于投屏"
                             tools:visibility="visible" />
+
+                        <View style="@style/Miuix.Divider" android:layout_marginStart="52dp" />
+
+                        <LinearLayout
+                            android:id="@+id/row_car_display_app"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="64dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_monitor_24"
+                                app:tint="@color/miuix_text_secondary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingEnd="10dp">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/car_display_app_title" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="2"
+                                    android:text="@string/car_display_app_summary" />
+                            </LinearLayout>
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_car_display_app"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@null"
+                                android:cursorVisible="false"
+                                android:dropDownAnchor="@id/row_car_display_app"
+                                android:ellipsize="end"
+                                android:gravity="end|center_vertical"
+                                android:importantForAutofill="no"
+                                android:includeFontPadding="false"
+                                android:inputType="none"
+                                android:maxLines="1"
+                                android:maxWidth="150dp"
+                                android:minWidth="0dp"
+                                android:padding="0dp"
+                                android:singleLine="true"
+                                android:textColor="@color/miuix_text_secondary"
+                                android:textSize="15sp" />
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="4dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/miuix_text_secondary" />
+                        </LinearLayout>
 
                         <View style="@style/Miuix.Divider" android:layout_marginStart="52dp" />
 
@@ -463,6 +535,43 @@
                                 android:importantForAccessibility="no"
                                 app:srcCompat="@drawable/ic_chevron_right_24"
                                 app:tint="@color/miuix_text_secondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/ll_custom_delay"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="52dp"
+                            android:layout_marginEnd="16dp"
+                            android:paddingBottom="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <EditText
+                                android:id="@+id/et_custom_delay"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_custom_input"
+                                android:hint="@string/delay_custom_hint"
+                                android:imeOptions="actionDone"
+                                android:importantForAutofill="no"
+                                android:inputType="number"
+                                android:maxLength="6"
+                                android:padding="12dp"
+                                android:textColor="@color/miuix_text_primary"
+                                android:textColorHint="@color/miuix_text_secondary"
+                                android:textSize="15sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_apply_custom_delay"
+                                style="@style/Miuix.TonalButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="@string/custom_delay_apply" />
                         </LinearLayout>
 
                         <com.google.android.material.textview.MaterialTextView

@@ -14,6 +14,8 @@ sealed class AADisplayConfig<T>(val key: String) {
 
     object LauncherPackage: StringConfig("LauncherPackage", null)
     object HomePackage: StringConfig("HomePackage", null)
+    // 投屏建立后额外打开的应用（可选）。留空则只显示车机桌面/launcher。
+    object CarDisplayAppPackage: StringConfig("CarDisplayAppPackage", "")
     object AutoOpen: BooleanConfig("AutoOpen", true)
     object DisableWazeOnAa: BooleanConfig("DisableWazeOnAa", false)
     object DisableGoogleMapsOnAa: BooleanConfig("DisableGoogleMapsOnAa", false)

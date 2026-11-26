@@ -266,6 +266,7 @@ class AaVirtualDisplayAdapter(
             // If no default package is configured, launch Home package as fallback
             startHomeLauncher()
         }
+        startCarDisplayApp()
         onVirtualDisplayCreated(mDisplayId)
     }
 
@@ -514,6 +515,25 @@ class AaVirtualDisplayAdapter(
         } else {
             startActivity(mLauncherPackage!!, 0)
         }
+    }
+
+    /**
+     * 投屏建立后额外打开用户在「车机显示应用」里选的应用。
+     * 留空 / 与桌面相同则只显示车机桌面；按 Home 仍回到桌面。
+     */
+    private fun startCarDisplayApp() {
+        val prefs = HookPreferences.latest() ?: config
+        val packageName = AADisplayConfig.CarDisplayAppPackage.get(prefs)?.trim().orEmpty()
+        if (packageName.isEmpty() || packageName == mLauncherPackage || packageName == mHomePackage) {
+            return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (mDisplayId == Display.INVALID_DISPLAY || mIsDestroying) return@postDelayed
+            log(TAG, "startCarDisplayApp: $packageName on display=$mDisplayId")
+            if (!startActivity(packageName, 0)) {
+                log(TAG, "startCarDisplayApp failed: $packageName")
+            }
+        }, 900L)
     }
 
     fun startActivity(packageName: String, userId: Int): Boolean{
