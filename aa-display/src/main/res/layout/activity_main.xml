@@ -1,396 +1,737 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipToPadding="false"
-    android:fillViewport="true"
-    android:scrollbars="none">
+    android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/ll"
+    <FrameLayout
+        android:id="@+id/page_container"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="28dp">
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-        <!-- 状态卡：miuix 里这类“大色块提示”是圆角矩形 + 图标在左 -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/mcv_status"
-            style="@style/Miuix.Card.Status"
+        <!-- ============ 主页 ============ -->
+        <ScrollView
+            android:id="@+id/page_home"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:stateListAnimator="@null"
-            app:cardBackgroundColor="?colorPrimary">
-
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="20dp"
-                android:paddingVertical="18dp">
-
-                <ImageView
-                    android:id="@+id/iv_icon"
-                    android:layout_width="26dp"
-                    android:layout_height="26dp"
-                    android:layout_centerVertical="true"
-                    app:srcCompat="@drawable/ic_round_check_circle_24"
-                    app:tint="?colorOnPrimary"
-                    tools:ignore="ContentDescription" />
-
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/tv_active"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="18dp"
-                    android:layout_toEndOf="@id/iv_icon"
-                    android:fontFamily="sans-serif-medium"
-                    android:textColor="?colorOnPrimary"
-                    android:textSize="17sp"
-                    tools:text="模块已激活" />
-
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/tv_version"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_below="@id/tv_active"
-                    android:layout_marginStart="18dp"
-                    android:layout_marginTop="3dp"
-                    android:layout_toEndOf="@id/iv_icon"
-                    android:alpha="0.85"
-                    android:textColor="?colorOnPrimary"
-                    android:textSize="13sp"
-                    tools:text="0.24#17.2-e1\nAndroid Auto 17.3.662854" />
-            </RelativeLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- 投屏路线：核心选择，放在最靠前，切换立即生效 -->
-        <com.google.android.material.textview.MaterialTextView
-            style="@style/Miuix.GroupTitle"
-            android:text="@string/section_projection_route" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/mcv_route"
-            style="@style/Miuix.Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
-                android:paddingVertical="14dp">
+                android:paddingHorizontal="16dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="28dp">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/toggle_route"
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/mcv_status"
+                    style="@style/Miuix.Card.Status"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
+                    android:stateListAnimator="@null"
+                    app:cardBackgroundColor="?colorPrimary">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_route_legacy"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/route_legacy" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_route_aap"
-                        style="?attr/materialButtonOutlinedStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/route_aap" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <com.google.android.material.textview.MaterialTextView
-                    android:id="@+id/tv_route_hint"
-                    style="@style/Miuix.ItemSummary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    tools:text="不依赖 Android Auto，直接通过 AAP 协议连接车机" />
-
-                <!-- AAP 专属控制区：仅 AAP 路线可见 -->
-                <LinearLayout
-                    android:id="@+id/ll_aap_controls"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    tools:visibility="visible">
-
-                    <View style="@style/Miuix.Divider" />
-
-                    <RelativeLayout
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:paddingTop="12dp"
-                        android:paddingBottom="4dp">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="20dp"
+                        android:paddingVertical="20dp">
+
+                        <FrameLayout
+                            android:layout_width="46dp"
+                            android:layout_height="46dp"
+                            android:background="@drawable/bg_hero_icon"
+                            android:importantForAccessibility="no">
+
+                            <ImageView
+                                android:id="@+id/iv_icon"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_round_check_circle_24"
+                                app:tint="?colorOnPrimary" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:paddingEnd="8dp">
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tv_active"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="?colorOnPrimary"
+                                android:textSize="18sp"
+                                tools:text="模块已激活" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tv_version"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:alpha="0.85"
+                                android:lineSpacingExtra="2dp"
+                                android:textColor="?colorOnPrimary"
+                                android:textSize="13sp"
+                                tools:text="0.24#18.1-e4\nAndroid Auto 18.1.664444" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="58dp"
+                            android:layout_height="58dp"
+                            android:alpha="0.16"
+                            android:importantForAccessibility="no"
+                            app:srcCompat="@drawable/ic_monitor_24"
+                            app:tint="?colorOnPrimary" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.textview.MaterialTextView
+                    style="@style/Miuix.GroupTitle"
+                    android:text="@string/section_projection_route" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/mcv_route"
+                    style="@style/Miuix.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/toggle_route"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_segment_track"
+                            android:padding="3dp"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_route_legacy"
+                                style="@style/Miuix.Segment.Button"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/route_legacy" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_route_aap"
+                                style="@style/Miuix.Segment.Button"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/route_aap" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tv_route_hint"
+                            style="@style/Miuix.ItemSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            tools:text="不依赖 Android Auto，直接通过 AAP 协议连接车机" />
+
+                        <LinearLayout
+                            android:id="@+id/ll_aap_controls"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <View
+                                style="@style/Miuix.Divider"
+                                android:layout_marginTop="12dp" />
+
+                            <RelativeLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingTop="12dp"
+                                android:paddingBottom="4dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_centerVertical="true"
+                                    android:layout_toStartOf="@id/switch_aap_auto"
+                                    android:orientation="vertical"
+                                    android:paddingEnd="12dp">
+
+                                    <com.google.android.material.textview.MaterialTextView
+                                        style="@style/Miuix.ItemTitle"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/aap_auto_connect" />
+
+                                    <com.google.android.material.textview.MaterialTextView
+                                        style="@style/Miuix.ItemSummary"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/pref_aap_enabled_summary" />
+                                </LinearLayout>
+
+                                <com.google.android.material.materialswitch.MaterialSwitch
+                                    android:id="@+id/switch_aap_auto"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_alignParentEnd="true"
+                                    android:layout_centerVertical="true" />
+                            </RelativeLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <View
+                                    android:id="@+id/aap_status_dot"
+                                    android:layout_width="8dp"
+                                    android:layout_height="8dp"
+                                    android:background="@drawable/bg_status_dot"
+                                    android:importantForAccessibility="no" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tv_aap_status"
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_marginTop="0dp"
+                                    android:layout_weight="1"
+                                    tools:text="AAP：未连接" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btn_aap_connect"
+                                    style="@style/Miuix.Button"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/aap_connect" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btn_aap_stop"
+                                    style="@style/Miuix.TonalButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_weight="1"
+                                    android:text="@string/aap_stop" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.textview.MaterialTextView
+                    style="@style/Miuix.GroupTitle"
+                    android:text="@string/section_common_settings" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/mcv_controls"
+                    style="@style/Miuix.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_centerVertical="true"
-                            android:layout_toStartOf="@id/switch_aap_auto"
-                            android:orientation="vertical"
-                            android:paddingEnd="12dp">
+                            android:gravity="center_vertical"
+                            android:minHeight="64dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_play_circle_24"
+                                app:tint="@color/miuix_text_secondary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingEnd="12dp">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/auto_open_title" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/auto_open_summary" />
+                            </LinearLayout>
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/switch_auto_open"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <View style="@style/Miuix.Divider" android:layout_marginStart="52dp" />
+
+                        <LinearLayout
+                            android:id="@+id/row_launcher"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="64dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_home_24"
+                                app:tint="@color/miuix_text_secondary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingEnd="10dp">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/default_launch_package_title" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tv_default_home"
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="2"
+                                    tools:text="系统默认桌面：com.miui.home" />
+                            </LinearLayout>
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_launcher_package"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@null"
+                                android:cursorVisible="false"
+                                android:dropDownAnchor="@id/row_launcher"
+                                android:ellipsize="end"
+                                android:gravity="end|center_vertical"
+                                android:importantForAutofill="no"
+                                android:includeFontPadding="false"
+                                android:inputType="none"
+                                android:maxLines="1"
+                                android:maxWidth="150dp"
+                                android:minWidth="0dp"
+                                android:padding="0dp"
+                                android:singleLine="true"
+                                android:textColor="@color/miuix_text_secondary"
+                                android:textSize="15sp" />
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="4dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/miuix_text_secondary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tv_package_validation"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="52dp"
+                            android:layout_marginEnd="16dp"
+                            android:textSize="12sp"
+                            android:visibility="gone"
+                            tools:text="该应用可以安全用于投屏"
+                            tools:visibility="visible" />
+
+                        <View style="@style/Miuix.Divider" android:layout_marginStart="52dp" />
+
+                        <LinearLayout
+                            android:id="@+id/row_delay"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="64dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_schedule_24"
+                                app:tint="@color/miuix_text_secondary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingEnd="10dp">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/delay_destroy_time_title" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/delay_destroy_time_summary" />
+                            </LinearLayout>
+
+                            <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                android:id="@+id/actv_delay_destroy_time"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@null"
+                                android:cursorVisible="false"
+                                android:dropDownAnchor="@id/row_delay"
+                                android:ellipsize="end"
+                                android:gravity="end|center_vertical"
+                                android:importantForAutofill="no"
+                                android:includeFontPadding="false"
+                                android:inputType="none"
+                                android:maxLines="1"
+                                android:maxWidth="150dp"
+                                android:minWidth="0dp"
+                                android:padding="0dp"
+                                android:singleLine="true"
+                                android:textColor="@color/miuix_text_secondary"
+                                android:textSize="15sp" />
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="4dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/miuix_text_secondary" />
+                        </LinearLayout>
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tv_delay_error"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="52dp"
+                            android:layout_marginEnd="16dp"
+                            android:textSize="12sp"
+                            android:textColor="?attr/colorError"
+                            android:visibility="gone"
+                            tools:text="请选择有效的延迟销毁时间" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_save"
+                            style="@style/Miuix.Button"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="12dp"
+                            android:layout_marginBottom="16dp"
+                            android:text="@string/save_settings" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ============ 投屏 ============ -->
+        <FrameLayout
+            android:id="@+id/page_projection"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/projection_container"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+
+        <!-- ============ 设置 ============ -->
+        <FrameLayout
+            android:id="@+id/page_settings"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/settings_container"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+
+        <!-- ============ 关于 ============ -->
+        <ScrollView
+            android:id="@+id/page_about"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="28dp">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/mcv_about"
+                    style="@style/Miuix.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:padding="20dp">
+
+                            <ImageView
+                                android:layout_width="54dp"
+                                android:layout_height="54dp"
+                                android:importantForAccessibility="no"
+                                android:src="@mipmap/ic_launcher" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="16dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="sans-serif-medium"
+                                    android:text="@string/app_name"
+                                    android:textColor="@color/miuix_text_primary"
+                                    android:textSize="20sp" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    android:id="@+id/tv_about_version"
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    tools:text="版本 0.24#18.1-e4" />
+
+                                <com.google.android.material.textview.MaterialTextView
+                                    style="@style/Miuix.ItemSummary"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/about_description" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <View style="@style/Miuix.Divider" />
+
+                        <LinearLayout
+                            android:id="@+id/row_about_github"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="60dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_open_in_new_24"
+                                app:tint="@color/miuix_text_secondary" />
 
                             <com.google.android.material.textview.MaterialTextView
                                 style="@style/Miuix.ItemTitle"
-                                android:layout_width="wrap_content"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:text="@string/aap_auto_connect" />
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:text="@string/menu_github" />
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/miuix_text_secondary" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.textview.MaterialTextView
+                    style="@style/Miuix.GroupTitle"
+                    android:text="@string/section_device_info" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/mcv_info"
+                    style="@style/Miuix.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_security_24"
+                                app:tint="@color/miuix_text_secondary" />
 
                             <com.google.android.material.textview.MaterialTextView
-                                style="@style/Miuix.ItemSummary"
-                                android:layout_width="match_parent"
+                                style="@style/Miuix.ItemTitle"
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pref_aap_enabled_summary" />
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:text="@string/info_root_privilege" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/root_privilege"
+                                style="@style/Miuix.ItemValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                tools:text="已获取" />
                         </LinearLayout>
 
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switch_aap_auto"
-                            android:layout_width="wrap_content"
+                        <View style="@style/Miuix.Divider" android:layout_marginStart="52dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_alignParentEnd="true"
-                            android:layout_centerVertical="true" />
-                    </RelativeLayout>
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp">
 
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/tv_aap_status"
-                        style="@style/Miuix.ItemSummary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        tools:text="AAP：未连接" />
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_phone_android_24"
+                                app:tint="@color/miuix_text_secondary" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="horizontal">
+                            <com.google.android.material.textview.MaterialTextView
+                                style="@style/Miuix.ItemTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:text="@string/info_system_version" />
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_aap_connect"
-                            style="@style/Miuix.Button"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/aap_connect" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btn_aap_stop"
-                            style="@style/Miuix.Button"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1"
-                            android:text="@string/aap_stop" />
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/system_version"
+                                style="@style/Miuix.ItemValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                tools:text="15 (API 35)" />
+                        </LinearLayout>
                     </LinearLayout>
-                </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.textview.MaterialTextView
+                    style="@style/Miuix.ItemSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:gravity="center"
+                    android:text="@string/about_footer" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </ScrollView>
+    </FrameLayout>
 
-        <!-- 常用设置 -->
-        <com.google.android.material.textview.MaterialTextView
-            style="@style/Miuix.GroupTitle"
-            android:text="@string/section_common_settings" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:background="@color/miuix_divider" />
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/mcv_controls"
-            style="@style/Miuix.Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <RelativeLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="18dp"
-                    android:paddingVertical="14dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_centerVertical="true"
-                        android:layout_toStartOf="@id/switch_auto_open"
-                        android:orientation="vertical"
-                        android:paddingEnd="12dp">
-
-                        <com.google.android.material.textview.MaterialTextView
-                            style="@style/Miuix.ItemTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/auto_open_title" />
-
-                        <com.google.android.material.textview.MaterialTextView
-                            style="@style/Miuix.ItemSummary"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="@string/auto_open_summary" />
-                    </LinearLayout>
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switch_auto_open"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true" />
-                </RelativeLayout>
-
-                <View style="@style/Miuix.Divider" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="18dp"
-                    android:paddingTop="14dp"
-                    android:paddingBottom="18dp">
-
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/tv_default_home"
-                        style="@style/Miuix.ItemSummary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="0dp"
-                        tools:text="系统默认桌面：com.miui.home" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/til_launcher_package"
-                        style="@style/Miuix.TextInputLayout"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:hint="@string/default_launch_package_title"
-                        app:helperText="@string/default_launch_package_summary">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actv_launcher_package"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:imeOptions="actionNext"
-                            android:inputType="none"
-                            android:maxLines="1"
-                            android:singleLine="true" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/tv_package_validation"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:textSize="12sp"
-                        android:visibility="gone"
-                        tools:text="该应用可以安全用于投屏"
-                        tools:visibility="visible" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/til_delay_destroy_time"
-                        style="@style/Miuix.TextInputLayout"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:hint="@string/delay_destroy_time_title">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/actv_delay_destroy_time"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:imeOptions="actionNext"
-                            android:inputType="none"
-                            android:maxLines="1"
-                            android:singleLine="true" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_save"
-                        style="@style/Miuix.Button"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="18dp"
-                        android:text="@string/save_settings" />
-                </LinearLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- 设备信息（诊断项放最后） -->
-        <com.google.android.material.textview.MaterialTextView
-            style="@style/Miuix.GroupTitle"
-            android:text="@string/section_device_info" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/mcv_info"
-            style="@style/Miuix.Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <RelativeLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="18dp"
-                    android:paddingVertical="15dp">
-
-                    <com.google.android.material.textview.MaterialTextView
-                        style="@style/Miuix.ItemTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_centerVertical="true"
-                        android:text="@string/info_root_privilege" />
-
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/root_privilege"
-                        style="@style/Miuix.ItemValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        tools:text="已获取" />
-                </RelativeLayout>
-
-                <View style="@style/Miuix.Divider" />
-
-                <RelativeLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="18dp"
-                    android:paddingVertical="15dp">
-
-                    <com.google.android.material.textview.MaterialTextView
-                        style="@style/Miuix.ItemTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_centerVertical="true"
-                        android:text="@string/info_system_version" />
-
-                    <com.google.android.material.textview.MaterialTextView
-                        android:id="@+id/system_version"
-                        style="@style/Miuix.ItemValue"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_alignParentEnd="true"
-                        android:layout_centerVertical="true"
-                        tools:text="15 (API 35)" />
-                </RelativeLayout>
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-    </LinearLayout>
-</ScrollView>
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottom_nav"
+        style="@style/Miuix.BottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:menu="@menu/menu_bottom_nav" />
+</LinearLayout>

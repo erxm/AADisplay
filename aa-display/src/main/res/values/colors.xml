@@ -11,6 +11,9 @@
     <color name="miuix_text_secondary">#8A000000</color>
     <color name="miuix_divider">#14000000</color>
     <color name="miuix_success">#FF39B54A</color>
+    <color name="miuix_segment_track">#0F000000</color>
+    <color name="miuix_segment_selected">#FFFFFFFF</color>
+    <color name="miuix_tonal_button">#1A3482FF</color>
 
     <!-- 悬浮窗 -->
     <color name="window_scrim">#99000000</color>

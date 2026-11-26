@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.annotation.XmlRes
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -32,13 +33,22 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
         setTitle(R.string.more_settings_title)
         if (isFirstCreate) {
             supportFragmentManager.beginTransaction()
-                .replace(R.id.fl_root, SettingsFragment())
+                .replace(R.id.fl_root, SettingsFragment.newInstance(R.xml.pref_settings))
                 .commit()
         }
     }
 
     class SettingsFragment : PreferenceFragmentCompat(),
         SharedPreferences.OnSharedPreferenceChangeListener {
+
+        companion object {
+            private const val ARG_XML = "pref_xml"
+
+            fun newInstance(@XmlRes resId: Int): SettingsFragment =
+                SettingsFragment().apply {
+                    arguments = Bundle().apply { putInt(ARG_XML, resId) }
+                }
+        }
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             // preferenceTheme 由 Theme.AADisplay 提供（PreferenceFragmentCompat 在
@@ -48,7 +58,8 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 sharedPreferencesMode =
                     SharedPreferencesAccess.resolveModeForHooks(requireContext(), AADisplayConfig.ConfigName)
             }
-            setPreferencesFromResource(R.xml.pref_aadisplay_config, rootKey)
+            val xmlRes = arguments?.getInt(ARG_XML) ?: R.xml.pref_settings
+            setPreferencesFromResource(xmlRes, rootKey)
             bindAppProjectionSwitches()
             bindHeadUnitServerActions()
             // ListPreference 自带的单选对话框在本 ROM 上列表项点不动。

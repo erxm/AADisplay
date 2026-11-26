@@ -12,19 +12,19 @@ import android.os.Looper
 import android.text.InputType
 import android.util.Log
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Toast
-import androidx.appcompat.content.res.AppCompatResources
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import androidx.core.view.MenuProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputLayout
 import com.topjohnwu.superuser.Shell
 import io.github.duzhaokun123.template.bases.BaseActivity
 import io.github.nitsuya.aa.display.BuildConfig
@@ -46,8 +46,7 @@ class MainActivity :
         ActivityMainBinding::class.java,
         Config.NO_BACK,
         Config.LAYOUT_MATCH_HORI
-    ),
-    MenuProvider {
+    ) {
     companion object {
         const val TAG = "AADisplay_MainActivity"
         private const val AA_PACKAGE = "com.google.android.projection.gearhead"
@@ -106,13 +105,15 @@ class MainActivity :
         ActivityMainBinding.inflate(LayoutInflater.from(this))
         super.onCreate(savedInstanceState)
         SharedPreferencesAccess.makeReadableForHooks(this, AADisplayConfig.ConfigName)
-        addMenuProvider(this, this)
     }
 
     override fun initViews() {
         super.initViews()
+        setupBottomNav()
         setupSettingControls()
         setupRouteControls()
+        baseBinding.tvAboutVersion.text =
+            getString(R.string.about_version_fmt, BuildConfig.VERSION_NAME)
     }
 
     @SuppressLint("SetTextI18n")
@@ -148,6 +149,11 @@ class MainActivity :
                 baseBinding.mcvStatus.setCardBackgroundColor(
                     MaterialColors.harmonizeWithPrimary(this, getColor(R.color.color_warning))
                 )
+                // 黄色底上用深色文字/图标，保证对比度。
+                val onWarning = getColor(R.color.miuix_text_primary)
+                baseBinding.tvActive.setTextColor(onWarning)
+                baseBinding.tvVersion.setTextColor(onWarning)
+                baseBinding.ivIcon.imageTintList = ColorStateList.valueOf(onWarning)
                 baseBinding.mcvStatus.setOnClickListener {
                     MaterialAlertDialogBuilder(this)
                         .setTitle(R.string.need_reboot)
@@ -215,30 +221,88 @@ class MainActivity :
         }
     }
 
-    override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-        menuInflater.inflate(R.menu.menu_main, menu)
+    private fun setupBottomNav() {
+        // 底部导航要避开手势导航条：背景继续铺到底，内容上移。
+        ViewCompat.setOnApplyWindowInsetsListener(baseBinding.bottomNav) { view, insets ->
+            // 手势导航下部分 ROM 的 navigationBars 为 0，退回 mandatorySystemGestures。
+            // 本 ROM 的 gesture nav inset 全为 0，用 24dp 兜底，避免底栏压到手势条。
+            val minBottom = (24 * resources.displayMetrics.density).toInt()
+            val bottomInset = maxOf(
+                insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
+                insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom,
+                minBottom,
+            )
+            Log.d(TAG, "bottom nav inset: $bottomInset")
+            view.updatePadding(bottom = bottomInset)
+            insets
+        }
+        // 首次分发可能早于监听器注册，主动再要一次，确保手势导航条留白生效。
+        ViewCompat.requestApplyInsets(baseBinding.bottomNav)
+        baseBinding.bottomNav.post {
+            val windowInsets = getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+            val nav = windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            val mandatory = windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
+            val gestures = windowInsets.getInsets(WindowInsets.Type.systemGestures()).bottom
+            Log.d(TAG, "window insets: nav=$nav mandatory=$mandatory gestures=$gestures")
+            val minBottom = (24 * resources.displayMetrics.density).toInt()
+            baseBinding.bottomNav.updatePadding(bottom = maxOf(nav, mandatory, gestures, minBottom))
+        }
+        baseBinding.bottomNav.setOnItemSelectedListener { item ->
+            showPage(item.itemId)
+            true
+        }
+        baseBinding.bottomNav.selectedItemId = R.id.nav_home
+
+        baseBinding.rowAboutGithub.setOnClickListener {
+            openGithub()
+        }
+
+        // targetSdk 36 下系统走 predictive back，重写 onBackPressed 不一定会被调用。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (baseBinding.bottomNav.selectedItemId != R.id.nav_home) {
+                    baseBinding.bottomNav.selectedItemId = R.id.nav_home
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
     }
 
-    override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-        return when (menuItem.itemId) {
-            R.id.settings -> {
-                openAdvancedSettings()
-                true
+    private fun showPage(itemId: Int) {
+        baseBinding.pageHome.visibility = if (itemId == R.id.nav_home) View.VISIBLE else View.GONE
+        baseBinding.pageProjection.visibility =
+            if (itemId == R.id.nav_projection) View.VISIBLE else View.GONE
+        baseBinding.pageSettings.visibility =
+            if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
+        baseBinding.pageAbout.visibility = if (itemId == R.id.nav_about) View.VISIBLE else View.GONE
+        when (itemId) {
+            R.id.nav_home -> setTitle(R.string.app_name)
+            R.id.nav_projection -> {
+                setTitle(R.string.title_projection_params)
+                ensureFragment(R.id.projection_container, R.xml.pref_projection)
             }
-
-            R.id.github -> {
-                startActivity(Intent(Intent.ACTION_VIEW).apply {
-                    data = "https://github.com/erxm/AADisplay".toUri()
-                })
-                true
+            R.id.nav_settings -> {
+                setTitle(R.string.nav_settings)
+                ensureFragment(R.id.settings_container, R.xml.pref_settings)
             }
-
-            else -> false
+            R.id.nav_about -> setTitle(R.string.nav_about)
         }
     }
 
-    private fun openAdvancedSettings() {
-        startActivity(Intent(this, SettingsActivity::class.java))
+    private fun ensureFragment(containerId: Int, xmlRes: Int) {
+        if (supportFragmentManager.findFragmentById(containerId) == null) {
+            supportFragmentManager.beginTransaction()
+                .replace(containerId, SettingsActivity.SettingsFragment.newInstance(xmlRes))
+                .commit()
+        }
+    }
+
+    private fun openGithub() {
+        startActivity(Intent(Intent.ACTION_VIEW).apply {
+            data = "https://github.com/erxm/AADisplay".toUri()
+        })
     }
 
     private fun setupSettingControls() {
@@ -294,6 +358,13 @@ class MainActivity :
                 validateDelaySelection(showError = false)
                 updateSaveButtonState()
             }
+        }
+
+        baseBinding.rowLauncher.setOnClickListener {
+            showAllLauncherOptions()
+        }
+        baseBinding.rowDelay.setOnClickListener {
+            showAllDelayOptions()
         }
 
         baseBinding.btnSave.setOnClickListener {
@@ -390,6 +461,12 @@ class MainActivity :
         } else {
             getString(R.string.aap_status_disconnected)
         }
+        val statusColor = ContextCompat.getColor(
+            this,
+            if (running) R.color.miuix_success else R.color.miuix_text_secondary,
+        )
+        baseBinding.aapStatusDot.backgroundTintList = ColorStateList.valueOf(statusColor)
+        baseBinding.tvAapStatus.setTextColor(statusColor)
         baseBinding.btnAapConnect.isEnabled = !running
         baseBinding.btnAapStop.isEnabled = running
     }
@@ -506,14 +583,22 @@ class MainActivity :
         val adapter = baseBinding.actvLauncherPackage.adapter as? ArrayAdapter<String> ?: return
         // Force-reset filtering so the popup always shows all launcher choices.
         adapter.filter.filter(null)
-        baseBinding.actvLauncherPackage.showDropDown()
+        val actv = baseBinding.actvLauncherPackage
+        actv.dropDownWidth = baseBinding.rowLauncher.width.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - (64 * resources.displayMetrics.density).toInt())
+        if (!actv.isFocused) actv.requestFocus()
+        actv.showDropDown()
     }
 
     private fun showAllDelayOptions() {
         @Suppress("UNCHECKED_CAST")
         val adapter = baseBinding.actvDelayDestroyTime.adapter as? ArrayAdapter<String> ?: return
         adapter.filter.filter(null)
-        baseBinding.actvDelayDestroyTime.showDropDown()
+        val actv = baseBinding.actvDelayDestroyTime
+        actv.dropDownWidth = baseBinding.rowDelay.width.takeIf { it > 0 }
+            ?: (resources.displayMetrics.widthPixels - (64 * resources.displayMetrics.density).toInt())
+        if (!actv.isFocused) actv.requestFocus()
+        actv.showDropDown()
     }
 
     private fun queryLauncherOptions(pm: PackageManager): List<LauncherOption> {
@@ -651,36 +736,25 @@ class MainActivity :
         val selectedPackage = resolveSelectedLauncherPackage()
 
         if (launcherOptions.isEmpty()) {
-            baseBinding.tilLauncherPackage.error = getString(R.string.launcher_list_missing)
-            hideValidationMessage()
-            clearLaunchPackageValidState()
+            showValidationMessage(getString(R.string.launcher_list_missing), false)
             return false
         }
 
         if (launcherOptions.size <= 1) {
-            baseBinding.tilLauncherPackage.error = getString(R.string.single_launcher_warning)
-            hideValidationMessage()
-            clearLaunchPackageValidState()
+            showValidationMessage(getString(R.string.single_launcher_warning), false)
             return false
         }
 
         if (selectedPackage.isNullOrBlank()) {
-            baseBinding.tilLauncherPackage.error = getString(R.string.default_launch_package_empty)
-            hideValidationMessage()
-            clearLaunchPackageValidState()
+            showValidationMessage(getString(R.string.default_launch_package_empty), false)
             return false
         }
 
         if (selectedPackage == defaultHomePackage) {
-            val errorText = getString(R.string.package_same_error)
-            baseBinding.tilLauncherPackage.error = errorText
-            hideValidationMessage()
-            clearLaunchPackageValidState()
+            showValidationMessage(getString(R.string.package_same_error), false)
             return false
         }
 
-        baseBinding.tilLauncherPackage.error = null
-        applyLaunchPackageValidState()
         showValidationMessage(getString(R.string.package_validation_ok), true)
         return true
     }
@@ -689,9 +763,9 @@ class MainActivity :
         val value = resolveSelectedDelaySeconds()
         val valid = value != null && delayOptions.any { it.seconds == value }
         if (!valid && showError) {
-            baseBinding.tilDelayDestroyTime.error = getString(R.string.delay_destroy_time_invalid)
+            baseBinding.tvDelayError.visibility = View.VISIBLE
         } else if (valid) {
-            baseBinding.tilDelayDestroyTime.error = null
+            baseBinding.tvDelayError.visibility = View.GONE
         }
         return valid
     }
@@ -761,19 +835,4 @@ class MainActivity :
         baseBinding.tvPackageValidation.visibility = View.GONE
     }
 
-    private fun applyLaunchPackageValidState() {
-        val successColor = getColor(android.R.color.holo_green_dark)
-        baseBinding.tilLauncherPackage.endIconMode = TextInputLayout.END_ICON_CUSTOM
-        baseBinding.tilLauncherPackage.endIconDrawable = AppCompatResources.getDrawable(this, R.drawable.ic_round_check_circle_24)
-        baseBinding.tilLauncherPackage.setEndIconTintList(ColorStateList.valueOf(successColor))
-        baseBinding.tilLauncherPackage.boxStrokeColor = successColor
-    }
-
-    private fun clearLaunchPackageValidState() {
-        baseBinding.tilLauncherPackage.endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
-        if (baseBinding.tilLauncherPackage.error.isNullOrBlank()) {
-            baseBinding.tilLauncherPackage.boxStrokeColor =
-                MaterialColors.getColor(baseBinding.tilLauncherPackage, com.google.android.material.R.attr.colorOutline)
-        }
-    }
 }

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <!-- ============ 投屏参数 ============ -->
+    <PreferenceCategory
+        app:key="CategoryDisplay"
+        app:title="@string/pref_category_display"
+        app:iconSpaceReserved="false">
+
+        <!-- 见 AaVirtualDisplayAdapter.onConnected / AADisplayConfig.DisplayImePolicy。
+             选项由 SettingsActivity 的自绘按钮对话框提供（ListPreference 的单选列表
+             在本 ROM 上条目无点击响应）。 -->
+        <Preference
+            app:key="DisplayImePolicy"
+            app:title="@string/pref_ime_policy_title"
+            app:iconSpaceReserved="false" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="HideAaUiControls"
+            app:defaultValue="true"
+            app:title="@string/pref_hide_aa_ui_title"
+            app:summary="@string/pref_hide_aa_ui_summary"
+            app:iconSpaceReserved="false" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="ForceRightAngle"
+            app:defaultValue="true"
+            app:title="@string/pref_force_right_angle_title"
+            app:summary="@string/pref_force_right_angle_summary"
+            app:iconSpaceReserved="false" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="CloseLauncherDashboard"
+            app:defaultValue="true"
+            app:title="@string/pref_close_launcher_dashboard_title"
+            app:summary="@string/pref_close_launcher_dashboard_summary"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:inputType="number"
+            app:key="VirtualDisplayDpi"
+            app:title="@string/pref_virtual_display_dpi_title"
+            app:dialogMessage="@string/pref_virtual_display_dpi_summary"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:inputType="number"
+            app:key="AndroidAutoDpi"
+            app:title="@string/pref_android_auto_dpi_title"
+            app:dialogMessage="@string/pref_android_auto_dpi_summary"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            app:key="AapVideoCodec"
+            app:title="@string/pref_aap_video_codec_title"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            app:key="AapMaxResolution"
+            app:title="@string/pref_aap_max_resolution_title"
+            app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

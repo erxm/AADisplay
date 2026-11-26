@@ -8,6 +8,20 @@
     <string name="menu_settings">设置</string>
     <string name="menu_github">项目主页</string>
 
+    <!-- 底部导航 -->
+    <string name="nav_home">主页</string>
+    <string name="nav_projection">投屏</string>
+    <string name="nav_settings">设置</string>
+    <string name="nav_about">关于</string>
+
+    <!-- 投屏页 -->
+    <string name="title_projection_params">投屏参数</string>
+
+    <!-- 关于页 -->
+    <string name="about_version_fmt">版本 %1$s</string>
+    <string name="about_description">把手机上的虚拟屏投到车机</string>
+    <string name="about_footer">AADisplay · 基于 Nitsuya/AADisplay · GPL-3.0</string>
+
     <!-- 模块状态 -->
     <string name="activated">模块已激活</string>
     <string name="need_reboot">需要重启生效</string>
@@ -54,6 +68,7 @@
     <string name="package_validation_ok">该应用可以安全用于投屏</string>
     <string name="save_settings">保存</string>
     <string name="delay_destroy_time_title">延迟销毁时间</string>
+    <string name="delay_destroy_time_summary">断开投屏后延迟回收虚拟屏的时间</string>
     <string name="delay_destroy_time_invalid">请选择有效的延迟销毁时间</string>
     <string name="delay_60_seconds">60 秒</string>
     <string name="delay_120_seconds">120 秒</string>

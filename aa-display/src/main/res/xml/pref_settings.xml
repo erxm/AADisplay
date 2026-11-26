@@ -2,70 +2,6 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <!-- ============ 投屏显示 ============ -->
-    <PreferenceCategory
-        app:key="CategoryDisplay"
-        app:title="@string/pref_category_display"
-        app:iconSpaceReserved="false">
-
-        <!-- 见 AaVirtualDisplayAdapter.onConnected / AADisplayConfig.DisplayImePolicy。
-             选项由 SettingsActivity 的自绘按钮对话框提供（ListPreference 的单选列表
-             在本 ROM 上条目无点击响应）。 -->
-        <Preference
-            app:key="DisplayImePolicy"
-            app:title="@string/pref_ime_policy_title"
-            app:iconSpaceReserved="false" />
-
-        <rikka.material.preference.MaterialSwitchPreference
-            app:key="HideAaUiControls"
-            app:defaultValue="true"
-            app:title="@string/pref_hide_aa_ui_title"
-            app:summary="@string/pref_hide_aa_ui_summary"
-            app:iconSpaceReserved="false" />
-
-        <rikka.material.preference.MaterialSwitchPreference
-            app:key="ForceRightAngle"
-            app:defaultValue="true"
-            app:title="@string/pref_force_right_angle_title"
-            app:summary="@string/pref_force_right_angle_summary"
-            app:iconSpaceReserved="false" />
-
-        <rikka.material.preference.MaterialSwitchPreference
-            app:key="CloseLauncherDashboard"
-            app:defaultValue="true"
-            app:title="@string/pref_close_launcher_dashboard_title"
-            app:summary="@string/pref_close_launcher_dashboard_summary"
-            app:iconSpaceReserved="false" />
-
-        <EditTextPreference
-            android:inputType="number"
-            app:key="VirtualDisplayDpi"
-            app:title="@string/pref_virtual_display_dpi_title"
-            app:dialogMessage="@string/pref_virtual_display_dpi_summary"
-            app:useSimpleSummaryProvider="true"
-            app:iconSpaceReserved="false" />
-
-        <EditTextPreference
-            android:inputType="number"
-            app:key="AndroidAutoDpi"
-            app:title="@string/pref_android_auto_dpi_title"
-            app:dialogMessage="@string/pref_android_auto_dpi_summary"
-            app:useSimpleSummaryProvider="true"
-            app:iconSpaceReserved="false" />
-
-        <!-- AAP 路线的画面参数放到同一分组：编码/分辨率与上面的 DPI 一起调整。 -->
-        <Preference
-            app:key="AapVideoCodec"
-            app:title="@string/pref_aap_video_codec_title"
-            app:iconSpaceReserved="false" />
-
-        <Preference
-            app:key="AapMaxResolution"
-            app:title="@string/pref_aap_max_resolution_title"
-            app:iconSpaceReserved="false" />
-
-    </PreferenceCategory>
-
     <!-- ============ AAP 证书 ============ -->
     <PreferenceCategory
         app:key="CategoryAapCert"
@@ -82,8 +18,6 @@
     </PreferenceCategory>
 
     <!-- ============ 应用投屏 ============ -->
-    <!-- 这两项不是纯配置：改动时要用 root 去 pm enable/disable 组件，
-         由 SettingsFragment 的 OnPreferenceChangeListener 落实，失败就不写入。 -->
     <PreferenceCategory
         app:key="CategoryAppProjection"
         app:title="@string/pref_category_app_projection"
@@ -136,7 +70,6 @@
         app:title="@string/pref_category_fix"
         app:iconSpaceReserved="false">
 
-        <!-- 见 EyeCareSuspender -->
         <rikka.material.preference.MaterialSwitchPreference
             app:key="SuspendEyeCareOnProjection"
             app:defaultValue="true"
@@ -144,7 +77,6 @@
             app:summary="@string/pref_suspend_eye_care_summary"
             app:iconSpaceReserved="false" />
 
-        <!-- 见 AndroidHook.AppFullscreenOnProjection -->
         <rikka.material.preference.MaterialSwitchPreference
             app:key="ForceAppFullscreenOnProjection"
             app:defaultValue="true"
@@ -152,7 +84,6 @@
             app:summary="@string/pref_force_app_fullscreen_summary"
             app:iconSpaceReserved="false" />
 
-        <!-- 见 GboardImeHook -->
         <rikka.material.preference.MaterialSwitchPreference
             app:key="FixGboardFloatingIme"
             app:defaultValue="true"
@@ -162,7 +93,7 @@
 
     </PreferenceCategory>
 
-    <!-- ============ Shell 命令（nitsuya 分支的启动/退出脚本）============ -->
+    <!-- ============ Shell 命令 ============ -->
     <PreferenceCategory
         app:key="CategoryShell"
         app:title="@string/pref_category_shell"
@@ -187,8 +118,6 @@
     </PreferenceCategory>
 
     <!-- ============ 车机服务器 ============ -->
-    <!-- 纯动作项，不落盘。实际启停由 HeadUnitServerController 通过 gearhead 进程内的
-         HeadUnitServerBridge（广播）或 root shell 完成。 -->
     <PreferenceCategory
         app:key="CategoryHeadUnit"
         app:title="@string/pref_category_head_unit"

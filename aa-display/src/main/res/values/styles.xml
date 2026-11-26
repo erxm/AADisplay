@@ -65,6 +65,44 @@
         <item name="android:textColor">@android:color/white</item>
     </style>
 
+    <!-- 分段选择：灰色圆角轨道 + 选中白色胶囊，接近 miuix/HyperOS 的切换控件 -->
+    <style name="Miuix.Segment.Button" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="strokeWidth">0dp</item>
+        <item name="cornerRadius">17dp</item>
+        <item name="backgroundTint">@color/miuix_segment_button</item>
+        <item name="android:textColor">@color/miuix_segment_text</item>
+    </style>
+
+    <!-- 底部导航：浅色卡片底、无阴影、选中项浅蓝胶囊 -->
+    <style name="Miuix.BottomNav" parent="Widget.Material3.BottomNavigationView">
+        <item name="android:background">@color/miuix_card</item>
+        <item name="itemIconTint">@color/miuix_bottom_nav</item>
+        <item name="itemTextColor">@color/miuix_bottom_nav</item>
+        <item name="itemActiveIndicatorStyle">@style/Miuix.BottomNav.Indicator</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <item name="elevation">0dp</item>
+    </style>
+
+    <style name="Miuix.BottomNav.Indicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/miuix_tonal_button</item>
+        <item name="android:width">56dp</item>
+        <item name="android:height">30dp</item>
+    </style>
+
+    <!-- 次级/停止类操作：浅色底 + 蓝色文字 -->
+    <style name="Miuix.TonalButton" parent="Widget.Material3.Button">
+        <item name="android:minHeight">50dp</item>
+        <item name="cornerRadius">25dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="backgroundTint">@color/miuix_tonal_button</item>
+        <item name="android:textColor">@color/miuix_blue</item>
+    </style>
+
     <style name="Miuix.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
         <item name="boxCornerRadiusTopStart">14dp</item>
         <item name="boxCornerRadiusTopEnd">14dp</item>
