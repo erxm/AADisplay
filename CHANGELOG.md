@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.24#18.1-e19 (2026-11-27)
+
+### Fixed
+- `RemoteConfigMirror` 推送远端配置时不再把值打进 logcat，只记录键名。配置里可能
+  包含 root 命令、令牌等，logcat 对其他调试进程可见。
+- 版本号：
+  - `versionName`: `0.24#18.1-e19`
+  - `versionCode`: `3033`
+
 ## v0.24#18.1-e18 (2026-11-27)
 
 ### Fixed

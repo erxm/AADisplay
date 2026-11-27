@@ -120,7 +120,8 @@ object RemoteConfigMirror {
             val value = source.all[key]
             if (value == null) editor.remove(key) else putValue(editor, key, value)
             editor.apply()
-            Log.i(TAG, "pushed $key=$value to remote preferences")
+            // 不记录值：配置里可能有 root 命令、令牌等，logcat 对其他调试进程可见。
+            Log.i(TAG, "pushed $key to remote preferences")
         }.onFailure { Log.w(TAG, "push $key failed", it) }
     }
 
