@@ -230,8 +230,9 @@ class MainActivity :
         // 底部导航要避开手势导航条：背景继续铺到底，内容上移。
         ViewCompat.setOnApplyWindowInsetsListener(baseBinding.bottomNav) { view, insets ->
             // 手势导航下部分 ROM 的 navigationBars 为 0，退回 mandatorySystemGestures。
-            // 本 ROM 的 gesture nav inset 全为 0，用 24dp 兜底，避免底栏压到手势条。
-            val minBottom = (24 * resources.displayMetrics.density).toInt()
+            // 本 ROM 的 gesture nav inset 全为 0；按 HyperIsland 参考，兜底置 0，
+            // 底栏图标/文字直接贴到屏幕底部（背景仍由 BottomNavigationView 铺到底）。
+            val minBottom = 0
             val bottomInset = maxOf(
                 insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
                 insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom,
@@ -249,7 +250,7 @@ class MainActivity :
             val mandatory = windowInsets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
             val gestures = windowInsets.getInsets(WindowInsets.Type.systemGestures()).bottom
             Log.d(TAG, "window insets: nav=$nav mandatory=$mandatory gestures=$gestures")
-            val minBottom = (24 * resources.displayMetrics.density).toInt()
+            val minBottom = 0
             baseBinding.bottomNav.updatePadding(bottom = maxOf(nav, mandatory, gestures, minBottom))
         }
         baseBinding.bottomNav.setOnItemSelectedListener { item ->
