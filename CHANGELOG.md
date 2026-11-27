@@ -1,5 +1,93 @@
 # Changelog
 
+## v0.24#18.1-e18 (2026-11-27)
+
+### Fixed
+- `makeReadableForHooks` 在写完 chmod 后再延迟补两次（500ms / 2s）：`apply()` 与
+  PreferenceManager 都是异步写盘，写完会重建 xml，可能把刚设好的 0644 冲回原权限。
+- 日志改为输出 `before/after` 权限位，便于确认竞态是否真的发生。
+- 版本号：
+  - `versionName`: `0.24#18.1-e18`
+  - `versionCode`: `3032`
+
+## v0.24#18.1-e17 (2026-11-27)
+
+### Changed
+- `makeReadableForHooks` 增加一行只含权限位（不含配置内容）的 logcat 日志，
+  方便在 release（不可 `run-as`）设备上确认配置文件的 chmod 是否生效。
+- 版本号：
+  - `versionName`: `0.24#18.1-e17`
+  - `versionCode`: `3031`
+
+## v0.24#18.1-e16 (2026-11-27)
+
+### Fixed
+- e15 用 `File.setWritable(true, true)` 在这台 ROM 上没有把配置文件的 0666 收成
+  0644；改为 `Os.chmod(path, 0644)`，确保其他 App 只能读、不能写配置里的 root
+  shell 命令字段。
+- 版本号：
+  - `versionName`: `0.24#18.1-e16`
+  - `versionCode`: `3030`
+
+## v0.24#18.1-e15 (2026-11-27)
+
+### Security
+- **修复配置文件 0666 导致的 root 命令注入面**：
+  - `aadisplay_config.xml` 之前是 `-rw-rw-rw-`，且 app 数据目录/`shared_prefs`
+    是 0711/0771，任何 App 可穿过目录改写配置；配置里的 `VoiceAssistShell`、
+    `CreateVirtualDisplayBefore/After` 会被 root shell 执行，等于第三方可注入 root 命令。
+  - `SharedPreferencesAccess` 改为 App 侧统一 `MODE_PRIVATE`；每次写入后
+    `makeReadableForHooks` 只放宽为 **0644**（其他人只读，写权限只留 App 自己）。
+- `ShellManagerService` 不再把用户配置的 shell 命令原文和 stdout/stderr 写进 logcat，
+  只记录 phase/success/code，避免调试日志泄露命令输出。
+- root keeper 的 PID 文件从 0644 收紧为 **0600**。
+- 版本号：
+  - `versionName`: `0.24#18.1-e15`
+  - `versionCode`: `3029`
+
+### Known remaining (not changed this round)
+- `AaActivityService` 仍 exported（AA 系统需要）；第三方可以启动它，配合用户已配置的
+  建屏/销毁命令会触发 root shell（命令本身已只读，不能再被第三方改写），属于 DoS/误触发面。
+- `RouteAuditReceiver` exported 且本 ROM `sentFromUid=-1`，第三方可注入审计行（只影响日志）。
+- `AapUsbAttachActivity` exported 且 debug 包接受 `aap_tcp_port`，debug 构建下可被第三方
+  触发本地 AAP TCP；release 构建该入口关闭。
+
+## v0.24#18.1-e14 (2026-11-27)
+
+### Changed
+- **底栏继续下移，对齐 HyperIsland 参考**：手势导航 ROM 的 insets 全为 0，
+  e13 的 8dp 兜底仍偏高；按参考截图把兜底置 **0**，图标/文字贴到屏幕底部，
+  底栏背景仍铺到底。
+- 版本号：
+  - `versionName`: `0.24#18.1-e14`
+  - `versionCode`: `3028`
+
+## v0.24#18.1-e13 (2026-11-27)
+
+### Changed
+- **主界面底栏位置偏高**：手势导航 ROM 的 `navigationBars / mandatorySystemGestures`
+  实测都是 0，`MainActivity` 用 24dp 兜底给 `bottomNav` 加 `paddingBottom`，把图标和
+  文字整体抬高了 69px。兜底改为 **8dp**，底栏内容下移约 46px；底栏背景仍铺到底。
+- 版本号：
+  - `versionName`: `0.24#18.1-e13`
+  - `versionCode`: `3027`
+
+## v0.24#18.1-e12 (2026-11-27)
+
+### Fixed
+- **DHU 投屏正常，但手机端悬浮球/悬浮窗不出现**（AA legacy 实测）：
+  - `CoreManagerService` 新建 `DisplayWindow` 后没有调用 `onResume()`，而
+    `showController()`（唯一把控制器 addView 到手机的入口）只在 `onResume()` 里。
+  - 首次 `onDisplayChanged` 往往发生在 `mDisplayWindow` 创建之前，此时还是 null，
+    事件被丢掉；新窗口因此永远不会显示。
+  - 修复：创建 `DisplayWindow` 后显式
+    `safeMainScope.launch { w.onResume(profile.width, profile.height) }`。
+  - 这是 system_server 侧代码，**必须重启**才加载；AAP Route B 走同一创建路径，
+    一并修复。
+- 版本号：
+  - `versionName`: `0.24#18.1-e12`
+  - `versionCode`: `3026`
+
 ## v0.24#18.1-e11 (2026-11-27)
 
 ### Fixed
