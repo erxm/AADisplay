@@ -1,14 +1,44 @@
 # Changelog
 
-## 未发布
+## v0.24#18.1-e5 (2026-11-27)
 
 ### Added
+- **投屏路线仲裁**：`AapRoute=aap` 现在是硬隔离，而不是只给 AAP 服务看的开关。
+  - 在 gearhead 的无线 setup 入口（`WirelessSetupSharedService` → WSEM）拦截
+    Android Auto 的 WPP/RFCOMM，返回 `WIRELESS_SETUP_BLOCKED`，车机热点留给 AAP。
+  - `CoreManagerService` 的 legacy 建屏入口与 Coolwalk AutoOpen 都实时读路线；
+    原版漏网路径也不会再建 AADisplay 虚拟屏。
+  - 切到 AAP 时通过 AIDL/签名广播清理仍在运行的原版会话（system_server 立即拆屏，
+    gearhead 用 AA 自己的停止路径释放 RFCOMM/WPP/Wi-Fi）。
+- **AAP 蓝牙自启**：新增 manifest 蓝牙接收器，车机 ACL 连上时在
+  `route=aap` + 自动连接 + 权限齐全的条件下拉起 `AapEgressService`；重启后不需要
+  先打开 App。
+- 主界面路线卡片显示**实际生效状态**（原版投屏中 / AAP 已连接 / 未连接），
+  不再只显示配置值。
+- 正在投屏时切换路线会先弹窗确认；确认后先拆旧路线再启新路线（原版→AAP 留
+  1.5s 让 AA 释放车机）。
 - 主页新增「车机显示应用」：投屏建立后自动打开任意已选应用（留空只显示桌面）。
 - 延迟销毁时间支持自定义秒数（10–86400），输入框旁可直接应用。
 
+### Changed
+- 版本号：
+  - `versionName`: `0.24#18.1-e5`
+  - `versionCode`: `3019`
+- AAP 路线说明补充「会拦截 Android Auto 的无线连接」。
+
 ### Fixed
+- **选 AAP 实际仍走原版**：原版钩子不读 `AapRoute`，且 AAP 服务没有自启，
+  车机连上时被 Android Auto 接管。现在由路线门禁 + 蓝牙自启共同保证。
+- 路线切回原版时只关闭已建立的 AAP 会话，正在进行的 RFCOMM/WPP/Wi-Fi join
+  仍会在后台抢车机；现在 `WirelessConnector.abortInFlight()` 会中止并释放。
 - 自定义延迟输入框被输入法遮挡：IME 弹出时页面收缩并自动滚到输入框。
 - 「投屏首选应用」不再显示系统默认桌面名称。
+
+### Known limitations
+- AA 的无线 setup 门禁使用 DexKit 字符串锚点（`Starting manager of type: %s`）。
+  AA 大版本升级后若锚点失效，AAP 模式可能无法阻止原版抢占；日志会打印
+  `AaWirelessSetupVetoHook ... not found`/`hook failed`，需要重新适配。
+- USB 场景的原版 accessory 抢占暂未硬隔离，当前优先保证无线车机。
 
 ## v0.24#18.1-e4 (2026-11-26)
 

@@ -14,12 +14,23 @@ Android Auto，直接实现 AAP 协议）。
 
 ## 投屏路线
 
-主界面的「投屏路线」卡片可直接切换（设置页不再放路线项），并显示实时连接状态：
+主界面的「投屏路线」卡片可直接切换（设置页不再放路线项），并显示**实际生效状态**
+（原版投屏中 / AAP 已连接 / 未连接），而不只是配置值：
 
 - **原版路线（默认）**：hook `com.google.android.projection.gearhead`，需要安装 Android Auto。
 - **AAP 直连**：基于 [AARE](https://github.com/prototux/AARE) 的开源 AAP 协议栈，
   不依赖 Android Auto / gearhead；支持 USB accessory、无线（蓝牙 + 车机热点）以及
   debug 构建下的本地 TCP/localabstract 调试（配合 DHU）。
+
+**路线是独占的**：选择 AAP 后，模块会在 gearhead 的无线 setup 入口拒绝 Android Auto
+的 WPP/RFCOMM，原版建屏与 Coolwalk 自动打开也会实时检查路线；车机热点和蓝牙通道
+留给 AAP。切回原版后恢复原行为。车机蓝牙 ACL 连上时，按 `route=aap` + 「自动连接」+
+权限自动拉起 AAP 前台服务，重启后不需要先打开 App。正在投屏时切换路线会先确认，
+确认后先清理旧路线再启动新路线。
+
+该隔离依赖 AA 18.1 的 DexKit 锚点（`Starting manager of type: %s`）。AA 大版本升级后
+若日志出现 `AaWirelessSetupVetoHook ... not found` / `hook failed`，说明锚点失效，
+需要重新适配；USB 场景的原版 accessory 抢占暂未硬隔离。
 
 AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay)：
 蓝牙 ACL → WPP → 加入车机热点 → TCP AAP。**大多数情况下 lagXkjy 的分支功能更完整、
