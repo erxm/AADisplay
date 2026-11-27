@@ -11,15 +11,11 @@ ACTION=$PKG.local.aap.action.START_WIRELESS
 
 SELF=/data/adb/aadisplay/aap-keeper.sh
 
-# Only one keeper, and never kill a reused pid from an unrelated process.
-# Match the exact script path in cmdline's second field; `$$` guards self-kill.
-if [ -f "$PIDFILE" ]; then
-  OLD=$(cat "$PIDFILE" 2>/dev/null)
-  if [ -n "$OLD" ] && [ "$OLD" != "$$" ] && \
-     [ "$(tr '\0' '\n' < /proc/$OLD/cmdline 2>/dev/null | sed -n '2p')" = "$SELF" ]; then
-    kill "$OLD" 2>/dev/null
-  fi
-fi
+# Keep this startup path free of process-killing: the App's root job kills all
+# `sh <keeper path>` processes *before* launching this script. A ps loop here
+# would see its own pipeline shell and could kill the keeper it is starting
+# (e10 regression). The PID-file ownership check in the loop below handles any
+# keeper that survived.
 echo $$ > "$PIDFILE"
 
 audit=1

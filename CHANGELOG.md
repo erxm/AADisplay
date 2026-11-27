@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.24#18.1-e11 (2026-11-27)
+
+### Fixed
+- **e10 keeper 启动即退出**：keeper 脚本启动时的 ps 清理会把自己所在的
+  pipeline shell 当成另一个 keeper 杀掉（e10 实机安装后 `ps` 里没有任何 keeper，
+  审计只有 App 的 `root keeper start: ok=true`，没有 keeper 的 `keeper start`）。
+  - 删除脚本启动时的 ps 清理；旧 keeper 统一由 App 的 root job 在启动新 keeper
+    **之前**按精确 argv 杀掉，脚本只保留 PID 文件所有权判断。
+  - 修复后 App 启动 → root job 清理 → 新 keeper 写入 PID → 日志可见。
+- 版本号：
+  - `versionName`: `0.24#18.1-e11`
+  - `versionCode`: `3025`
+
+## v0.24#18.1-e10 (2026-11-27)
+
+### Fixed
+- **e9 首次重启后的双 keeper**：e8 时代启动的 keeper 没有 PID 所有权退出逻辑，
+  e9 App 启动又起了新 keeper，实测两个 `sh /data/adb/aadisplay/aap-keeper.sh` 并存。
+  - root job 改为按 `ps -A -o PID,ARGS` 的精确 argv（`sh <keeper 路径>`）杀 keeper，
+    不再依赖 `/proc/<pid>/cmdline` + `tr '\0' '\n'`（本机 toybox 转义行为不一致，
+    正是 e9 的精确匹配失效原因）；root shell 自身 argv 不是该形式，不会自杀。
+  - keeper 脚本启动时同样用 ps 精确匹配并排除自身 PID。
+  - `stopNow` 在杀完 keeper 后再 stop 一次服务，避免旧 keeper 的在途 `am` 把刚停的
+    服务重新拉起。
+  - 新 keeper 启动前 `sleep 1`，给被杀的旧进程退出时间。
+- 版本号：
+  - `versionName`: `0.24#18.1-e10`
+  - `versionCode`: `3024`
+
 ## v0.24#18.1-e9 (2026-11-27)
 
 ### Fixed / Changed（静态鲁棒性检查）

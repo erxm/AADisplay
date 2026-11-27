@@ -70,8 +70,9 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。e8 起可在
   `am start-foreground-service` 拉起；读取 route / AapEnabled / keepalive，
   切回原版或关闭开关后退出。
 - 重启后 keeper 会等 `/data/data` 解锁可读，再拉起服务。
-- PID 文件 `/data/local/tmp/aadisplay-aap-keeper.pid`；只有 cmdline 第二字段精确
-  等于 keeper 脚本路径的进程才会被旧实例回收，避免 pid 复用误杀。
+- keeper 回收按 `ps -A -o PID,ARGS` 的精确 argv（`sh <keeper 路径>`）匹配并排除
+  root shell 自身；PID 文件用于新 keeper 的所有权判断（旧 keeper 看到 pid 被替换
+  就退出）。不依赖 `/proc/<pid>/cmdline` 的 NUL/`tr` 解析。
 - App 卸载后 keeper 检测到包名消失会自行删除 `/data/adb` 下的 keeper/开机脚本/PID；
   开机脚本发现 keeper 缺失也会自删。
 - 只写 `/data/adb`，不碰系统分区。`AapEgressService` 本身仍是 App uid
@@ -148,7 +149,7 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。e8 起可在
 
 ## 测试环境
 
-当前版本 `0.24#18.1-e9`（versionCode `3023`）。AA 18.1 锚点、路线仲裁、
+当前版本 `0.24#18.1-e11`（versionCode `3025`）。AA 18.1 锚点、路线仲裁、
 设备内审计与 root keeper 已在设备上运行/静态验证；真实车机无线 AAP 连接仍待复测。
 以下为已验证的运行环境：
 

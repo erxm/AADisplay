@@ -61,6 +61,10 @@ object AapRootKeeper {
             runCatching {
                 RouteAuditLog.install(appContext)
                 stop(removeBoot = false)
+                // keeper 可能在停止前刚发出 am；root 侧杀完后补一次服务停止，
+                // 避免用户按了「停止」又被旧 keeper 拉起来。
+                AapEgressService.stop(appContext)
+                RouteAuditLog.log("root keeper stopNow: service stop requested")
             }.onFailure { RouteAuditLog.log("root keeper stopNow failed", it) }
         }
     }
@@ -87,14 +91,11 @@ object AapRootKeeper {
                     "chmod 700 $BOOT_PATH && echo boot=service.d; " +
                     "else echo boot=service.d-missing; fi"
             )
-            .add(
-                // 只认 cmdline 的第二个字段（脚本绝对路径）：既避免 pid 复用误杀，
-                // 也避免 root shell 自己的命令串里含 aap-keeper.sh 时自杀。
-                "if [ -f $PID_FILE ]; then OLD=\$(cat $PID_FILE); " +
-                    "if [ -n \"\$OLD\" ] && " +
-                    "[ \"\$(tr '\\0' '\\n' < /proc/\$OLD/cmdline 2>/dev/null | sed -n '2p')\" = '$KEEPER_PATH' ]; " +
-                    "then kill \$OLD 2>/dev/null; fi; fi"
-            )
+            // 旧版本 keeper 可能正在运行且不响应 PID 文件（e8 没有所有权判断）；
+            // 按 ps 的精确 argv 杀掉所有 `sh /data/adb/aadisplay/aap-keeper.sh`，
+            // 不依赖 /proc cmdline 的 NUL 解析，也不误伤 root shell。
+            .add(killKeepersCommand())
+            .add("sleep 1")
             .add(
                 "if command -v setsid >/dev/null 2>&1; " +
                     "then (setsid sh $KEEPER_PATH </dev/null >/dev/null 2>&1 &); " +
@@ -119,16 +120,25 @@ object AapRootKeeper {
             RouteAuditLog.log("root keeper stop: no root")
             return
         }
-        val job = shell.newJob().add(
-            "if [ -f $PID_FILE ]; then OLD=\$(cat $PID_FILE); " +
-                "if [ -n \"\$OLD\" ] && " +
-                "[ \"\$(tr '\\0' '\\n' < /proc/\$OLD/cmdline 2>/dev/null | sed -n '2p')\" = '$KEEPER_PATH' ]; " +
-                "then kill \$OLD 2>/dev/null; fi; rm -f $PID_FILE; fi"
-        )
+        val job = shell.newJob()
+            .add(killKeepersCommand())
+            .add("rm -f $PID_FILE")
         if (removeBoot) job.add("rm -f $BOOT_PATH")
         val result = job.exec()
         RouteAuditLog.log(
             "root keeper stop: ok=${result.isSuccess} removeBoot=$removeBoot"
         )
     }
+
+    /**
+     * 按 `ps -A -o PID,ARGS` 的精确 argv 杀 keeper。
+     *
+     * 不要用 `/proc/<pid>/cmdline` + tr/sed：本机 toybox 对 `\0`/`\n` 转义行为
+     * 不一致，e9 实测两个 keeper 并存（旧 e8 没有 PID 所有权退出）。ps 的字段
+     * 解析稳定，且 root shell 自身的 argv 不是 `sh <keeper 路径>`，不会自杀。
+     */
+    private fun killKeepersCommand(): String =
+        "ps -A -o PID,ARGS 2>/dev/null | while read -r P N A; do " +
+            "if [ \"\$N\" = 'sh' ] && [ \"\$A\" = '$KEEPER_PATH' ]; then " +
+            "kill -9 \$P 2>/dev/null; fi; done"
 }
