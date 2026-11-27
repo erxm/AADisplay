@@ -12,6 +12,7 @@ import io.github.nitsuya.aa.display.xposed.HookPreferences
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaBasicsHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaBtnEventHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaDpiHook
+import io.github.nitsuya.aa.display.xposed.hook.aa.AaFrxRequiredAppsHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaMediaPlaceholderHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaPropsHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaSignatureHook
@@ -51,6 +52,7 @@ object AndroidAuoHook : BaseHook() {
             AaBtnEventHook,
             AaUiHook,
             AaMediaPlaceholderHook,
+            AaFrxRequiredAppsHook,
             AaPropsHook,
             AaWirelessSetupVetoHook,
         ).filter { i -> i.isSupportProcess(processName) }
