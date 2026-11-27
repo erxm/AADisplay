@@ -638,9 +638,7 @@ class MainActivity :
     /** 返回 true 表示权限已齐全，可以立刻发起 AAP 连接；false 表示已弹授权框。 */
     private fun ensureWirelessPermissions(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
-        val missing = AapEgressService.WIRELESS_PERMISSIONS.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
+        val missing = AapEgressService.missingWirelessPermissions(this)
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQ_WIRELESS)
             return false

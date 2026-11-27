@@ -42,6 +42,7 @@ class AapUsbAttachActivity : Activity() {
         // Android 16+ 的"本地网络"权限（AARE 提醒：不授权无线/本地 TCP 会静默丢连接）。
         // normal 级声明即授予，这里只是兜底；fire-and-forget，不阻断后续流程。
         if (android.os.Build.VERSION.SDK_INT >= 36 &&
+            PermissionSupport.isDefined(this, "android.permission.ACCESS_LOCAL_NETWORK") &&
             ContextCompat.checkSelfPermission(this, "android.permission.ACCESS_LOCAL_NETWORK") !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {

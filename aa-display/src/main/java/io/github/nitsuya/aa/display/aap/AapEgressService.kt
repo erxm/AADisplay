@@ -90,7 +90,8 @@ class AapEgressService : Service() {
 
         fun missingWirelessPermissions(context: Context): List<String> =
             WIRELESS_PERMISSIONS.filter {
-                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                PermissionSupport.isDefined(context, it) &&
+                    context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
             }
 
         fun autoConnectEnabled(context: Context): Boolean = runCatching {

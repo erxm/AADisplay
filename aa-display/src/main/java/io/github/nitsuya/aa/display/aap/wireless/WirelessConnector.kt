@@ -21,6 +21,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.ParcelUuid
+import io.github.nitsuya.aa.display.aap.PermissionSupport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import net.prototux.aare.aap.AapLog
@@ -336,7 +337,11 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
     }
 
     private fun requirePermissions(permissions: List<String>) {
-        val missing = permissions.filter { !granted(it) }
+        // 未在系统里定义的权限（本机 HyperOS 的 ACCESS_LOCAL_NETWORK）永远拿不到，
+        // 不能因为它把无线 AAP 整条链路拦死。
+        val missing = permissions.filter {
+            PermissionSupport.isDefined(context, it) && !granted(it)
+        }
         if (missing.isNotEmpty()) throw WirelessPermissionException(missing)
     }
 
