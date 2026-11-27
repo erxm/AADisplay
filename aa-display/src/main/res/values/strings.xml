@@ -185,7 +185,15 @@
     <string name="route_legacy">原版 · Android Auto</string>
     <string name="route_aap">AAP 直连</string>
     <string name="route_legacy_hint">依赖已安装的 Android Auto；连接车机后由 Android Auto 拉起投屏。</string>
-    <string name="route_aap_hint">不依赖 Android Auto，通过 AAP 协议直连车机（USB / 无线）。</string>
+    <string name="route_aap_hint">不依赖 Android Auto，通过 AAP 协议直连车机（USB / 无线）。选择后会在无线握手阶段拦截 Android Auto，避免它抢占车机。</string>
+    <string name="route_actual_fmt">当前生效：%1$s</string>
+    <string name="route_actual_legacy_idle">原版 · 未投屏</string>
+    <string name="route_actual_legacy_active">原版 · 投屏中</string>
+    <string name="route_actual_aap_idle">AAP 直连 · 未连接</string>
+    <string name="route_actual_aap_connected">AAP 直连 · 已连接</string>
+    <string name="route_switch_title">切换投屏路线</string>
+    <string name="route_switch_message">当前正在投屏。切换路线会先断开当前投屏，再把车机交给新路线。继续？</string>
+    <string name="route_switch_confirm">切换</string>
     <string name="aap_auto_connect">自动连接</string>
     <string name="aap_connect">连接 AAP 车机</string>
     <string name="aap_status_disconnected">AAP：未连接</string>

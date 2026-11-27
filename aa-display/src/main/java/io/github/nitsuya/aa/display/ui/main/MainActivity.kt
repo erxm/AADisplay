@@ -1,6 +1,5 @@
 package io.github.nitsuya.aa.display.ui.main
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -38,8 +37,12 @@ import io.github.nitsuya.aa.display.aap.AapEgress
 import io.github.nitsuya.aa.display.aap.AapEgressService
 import io.github.nitsuya.aa.display.databinding.ActivityMainBinding
 import io.github.nitsuya.aa.display.ui.setting.SettingsActivity
+import io.github.nitsuya.aa.display.util.AABroadcastConst
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.ProjectionState
+import io.github.nitsuya.aa.display.util.RemoteConfigMirror
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
+import io.github.nitsuya.aa.display.xposed.CoreManager
 import io.github.nitsuya.template.bases.getAttr
 import io.github.nitsuya.template.bases.runIO
 import io.github.nitsuya.template.bases.runMain
@@ -54,12 +57,6 @@ class MainActivity :
         const val TAG = "AADisplay_MainActivity"
         private const val AA_PACKAGE = "com.google.android.projection.gearhead"
         private const val REQ_WIRELESS = 42
-        // 只请求无线连接真正必需的权限：蓝牙连接 + 附近 Wi-Fi。
-        // BLUETOOTH_SCAN / 定位只是“发现/读 SSID”的优化项，缺少也能连接，避免一次弹四个框。
-        private val WIRELESS_PERMISSIONS = listOf(
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.NEARBY_WIFI_DEVICES,
-        )
     }
 
     private data class LauncherOption(
@@ -457,8 +454,7 @@ class MainActivity :
             appConfig.edit().putBoolean(AADisplayConfig.AapEnabled.key, checked).commit()
             SharedPreferencesAccess.makeReadableForHooks(this, AADisplayConfig.ConfigName)
             if (checked && AapEgressService.route(this) == AapConsts.ROUTE_AAP) {
-                ensureWirelessPermissions()
-                AapEgressService.start(this)
+                if (ensureWirelessPermissions()) AapEgressService.start(this)
             } else if (!checked) {
                 AapEgressService.stop(this)
             }
@@ -467,9 +463,12 @@ class MainActivity :
 
         baseBinding.btnAapConnect.setOnClickListener {
             // 无线 AAP 需要蓝牙/附近设备权限；缺什么就请求什么，USB 不受影响。
-            ensureWirelessPermissions()
-            AapEgressService.start(this)
-            Toast.makeText(this, R.string.aap_connect_requested, Toast.LENGTH_SHORT).show()
+            if (ensureWirelessPermissions()) {
+                AapEgressService.start(this)
+                Toast.makeText(this, R.string.aap_connect_requested, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, R.string.aap_permission_needed, Toast.LENGTH_SHORT).show()
+            }
             refreshAapStatus()
         }
 
@@ -483,42 +482,100 @@ class MainActivity :
     private fun refreshRouteCard() {
         val aap = AADisplayConfig.AapRoute.get(appConfig) == AapConsts.ROUTE_AAP
         suppressRouteCallbacks = true
-        baseBinding.toggleRoute.check(if (aap) R.id.btn_route_aap else R.id.btn_route_legacy)
         baseBinding.switchAapAuto.isChecked = AADisplayConfig.AapEnabled.get(appConfig)
         suppressRouteCallbacks = false
-        baseBinding.llAapControls.visibility = if (aap) View.VISIBLE else View.GONE
-        baseBinding.tvRouteHint.setText(if (aap) R.string.route_aap_hint else R.string.route_legacy_hint)
-        refreshAapStatus()
+        updateRouteUi(aap)
     }
 
-    /** 路线切换立即落盘；切到 AAP 时按“自动连接”决定是否马上发起一次连接。 */
+    /** 路线切换立即落盘；正在投屏时先确认，确认后先拆旧路线再启新路线。 */
     private fun applyRouteSelection(route: String, fromUser: Boolean) {
-        val aap = route == AapConsts.ROUTE_AAP
-        if (fromUser) {
-            appConfig.edit()
-                .putString(AADisplayConfig.AapRoute.key, route)
-                .commit()
-            SharedPreferencesAccess.makeReadableForHooks(this, AADisplayConfig.ConfigName)
-            if (!aap) {
-                // 两条路线不要同时占用车机：切回原版时结束 AAP 会话。
-                AapEgressService.stop(this)
-            }
-            Toast.makeText(
-                this,
-                if (aap) R.string.route_switched_to_aap else R.string.route_switched_to_legacy,
-                Toast.LENGTH_SHORT,
-            ).show()
+        val current = AADisplayConfig.AapRoute.get(appConfig)
+        if (fromUser && route != current && isAnyRouteProjecting()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.route_switch_title)
+                .setMessage(R.string.route_switch_message)
+                .setPositiveButton(R.string.route_switch_confirm) { _, _ -> performRouteSwitch(route) }
+                .setNegativeButton(R.string.aap_cancel) { _, _ -> refreshRouteCard() }
+                .show()
+            return
         }
+        if (fromUser) {
+            performRouteSwitch(route)
+        } else {
+            updateRouteUi(route == AapConsts.ROUTE_AAP)
+        }
+    }
+
+    /** 原版投屏（Settings.Global 状态位）或 AAP 会话任一活跃，都算正在投屏。 */
+    private fun isAnyRouteProjecting(): Boolean =
+        AapEgress.isRunning || ProjectionState.isActive(this)
+
+    /**
+     * 先落盘，再通知两条路线清理，最后才启动新路线：
+     * - system_server 立即拆掉仍在运行的原版虚拟屏（不等延迟销毁）；
+     * - gearhead 主进程停掉进行中的 AA 无线 setup，把车机让给 AAP。
+     * 顺序反过来会让两条路线短暂同时抢 RFCOMM / 车机 Wi-Fi。
+     */
+    private fun performRouteSwitch(route: String) {
+        val aap = route == AapConsts.ROUTE_AAP
+        val previous = AADisplayConfig.AapRoute.get(appConfig)
+        val wasProjecting = isAnyRouteProjecting()
+        appConfig.edit()
+            .putString(AADisplayConfig.AapRoute.key, route)
+            .commit()
+        SharedPreferencesAccess.makeReadableForHooks(this, AADisplayConfig.ConfigName)
+        // 门禁在 hook 进程读远端配置；异步镜像可能慢一拍，路线必须先同步落远端，
+        // 否则切换瞬间 AA 仍可能按旧路线启动无线 setup。
+        RemoteConfigMirror.pushKeyNow(AADisplayConfig.AapRoute.key)
+        if (previous != route) {
+            notifyRouteChanged(route)
+        }
+        if (!aap) {
+            // 两条路线不要同时占用车机：切回原版时结束 AAP 会话并中止在途握手。
+            AapEgressService.stop(this)
+        }
+        Toast.makeText(
+            this,
+            if (aap) R.string.route_switched_to_aap else R.string.route_switched_to_legacy,
+            Toast.LENGTH_SHORT,
+        ).show()
+        updateRouteUi(aap)
+        if (aap && AADisplayConfig.AapEnabled.get(appConfig) && ensureWirelessPermissions()) {
+            // 从原版投屏热切到 AAP 时，gearhead 的 WSEM 停止是异步的：给它一点时间
+            // 释放 RFCOMM/WPP/车机 Wi-Fi，否则 AAP 的第一次握手容易撞上还在收尾的 AA。
+            val graceMs = if (previous == AapConsts.ROUTE_LEGACY && wasProjecting) 1_500L else 0L
+            if (graceMs > 0) {
+                routeHandler.postDelayed({ AapEgressService.start(this) }, graceMs)
+            } else {
+                AapEgressService.start(this)
+            }
+        }
+    }
+
+    private fun updateRouteUi(aap: Boolean) {
         suppressRouteCallbacks = true
         baseBinding.toggleRoute.check(if (aap) R.id.btn_route_aap else R.id.btn_route_legacy)
         suppressRouteCallbacks = false
         baseBinding.llAapControls.visibility = if (aap) View.VISIBLE else View.GONE
         baseBinding.tvRouteHint.setText(if (aap) R.string.route_aap_hint else R.string.route_legacy_hint)
         refreshAapStatus()
-        if (fromUser && aap && AADisplayConfig.AapEnabled.get(appConfig)) {
-            ensureWirelessPermissions()
-            AapEgressService.start(this)
-        }
+    }
+
+    /**
+     * system_server 走 AIDL（同一版本，直接拆屏）；gearhead 走签名权限广播
+     * （它不在 system_server 进程，且 AA 的无线 setup 在 gearhead 主进程里）。
+     */
+    private fun notifyRouteChanged(route: String) {
+        runCatching { CoreManager.notifyRouteChanged(route) }
+            .onFailure { Log.w(TAG, "notifyRouteChanged failed", it) }
+        runCatching {
+            sendBroadcast(
+                Intent(AABroadcastConst.ACTION_ROUTE_CHANGED).apply {
+                    setPackage(AA_PACKAGE)
+                    putExtra(AABroadcastConst.EXTRA_ROUTE, route)
+                }
+            )
+        }.onFailure { Log.w(TAG, "send route change broadcast failed", it) }
     }
 
     private fun refreshAapStatus() {
@@ -536,16 +593,40 @@ class MainActivity :
         baseBinding.tvAapStatus.setTextColor(statusColor)
         baseBinding.btnAapConnect.isEnabled = !running
         baseBinding.btnAapStop.isEnabled = running
+        refreshRouteActualStatus()
     }
 
-    private fun ensureWirelessPermissions() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val missing = WIRELESS_PERMISSIONS.filter {
+    /** 实际生效的路线，不只是配置值：原版看 Settings.Global，AAP 看会话状态。 */
+    private fun refreshRouteActualStatus() {
+        val aap = AADisplayConfig.AapRoute.get(appConfig) == AapConsts.ROUTE_AAP
+        val legacyActive = ProjectionState.isActive(this)
+        val active = (aap && AapEgress.isRunning) || (!aap && legacyActive)
+        val textRes = when {
+            aap && AapEgress.isRunning -> R.string.route_actual_aap_connected
+            aap -> R.string.route_actual_aap_idle
+            legacyActive -> R.string.route_actual_legacy_active
+            else -> R.string.route_actual_legacy_idle
+        }
+        baseBinding.tvRouteActual.text = getString(R.string.route_actual_fmt, getString(textRes))
+        baseBinding.tvRouteActual.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (active) R.color.miuix_success else R.color.miuix_text_secondary,
+            )
+        )
+    }
+
+    /** 返回 true 表示权限已齐全，可以立刻发起 AAP 连接；false 表示已弹授权框。 */
+    private fun ensureWirelessPermissions(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val missing = AapEgressService.WIRELESS_PERMISSIONS.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQ_WIRELESS)
+            return false
         }
+        return true
     }
 
     override fun onRequestPermissionsResult(

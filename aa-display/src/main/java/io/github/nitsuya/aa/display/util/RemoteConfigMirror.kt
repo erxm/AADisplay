@@ -93,6 +93,26 @@ object RemoteConfigMirror {
         }.onFailure { Log.w(TAG, "full sync failed", it) }
     }
 
+    /**
+     * 同步把某个 key 推到远端配置。路线切换必须走这条：门禁在 hook 进程里读的是
+     * 远端值，异步的 [pushKey] 可能有几毫秒到几十毫秒延迟，刚好让 AA 的无线 setup
+     * 在切换瞬间读到旧路线。
+     *
+     * @return 远端已确认写入；false 表示框架未绑定或写入失败。
+     */
+    fun pushKeyNow(key: String): Boolean {
+        val source = local ?: return false
+        val target = remote ?: return false
+        return runCatching {
+            val editor = target.edit()
+            val value = source.all[key]
+            if (value == null) editor.remove(key) else putValue(editor, key, value)
+            editor.commit()
+        }.onFailure {
+            Log.w(TAG, "pushNow $key failed", it)
+        }.getOrDefault(false)
+    }
+
     private fun pushKey(source: SharedPreferences, key: String) {
         val target = remote ?: return
         runCatching {

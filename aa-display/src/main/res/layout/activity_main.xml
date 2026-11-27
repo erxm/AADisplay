@@ -150,6 +150,15 @@
                             android:layout_marginTop="10dp"
                             tools:text="不依赖 Android Auto，直接通过 AAP 协议连接车机" />
 
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/tv_route_actual"
+                            style="@style/Miuix.ItemSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/miuix_text_secondary"
+                            tools:text="当前生效：原版 · 未投屏" />
+
                         <LinearLayout
                             android:id="@+id/ll_aap_controls"
                             android:layout_width="match_parent"
