@@ -58,6 +58,21 @@ e7 起可在 App 内直接查看：
 
 下车后 USB 连上直接 `adb pull` 即可，不需要远程 adb 一直在线。
 
+### Root 常驻守护（e8+）
+
+HyperOS 会拦后台广播冷启动 App（`Unable to launch app ... for broadcast`），
+manifest 蓝牙接收器在 App 已死/被冻结时不可靠。e8 起可在
+设置 →「诊断日志」→ **Root 常驻守护**（默认开）用 root 部署 keeper：
+
+- 脚本：`/data/adb/aadisplay/aap-keeper.sh`
+- 开机脚本：`/data/adb/service.d/aadisplay-aap-keeper.sh`（Magisk / KernelSU）
+- keeper 每 30 秒检查 `AapEgressService`，不在就用 root
+  `am start-foreground-service` 拉起；读取 route / AapEnabled / keepalive，
+  切回原版或关闭开关后退出。
+- 重启后 keeper 会等 `/data/data` 解锁可读，再拉起服务。
+- 只写 `/data/adb`，不碰系统分区。`AapEgressService` 本身仍是 App uid
+  （Android Service 不能以 uid 0 运行），root 身份的是这个独立 keeper。
+
 ### AAP 画面与证书
 
 高级设置 →「投屏显示」中与原版参数放在一起：

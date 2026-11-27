@@ -77,6 +77,14 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 )
                 true
             }
+            findPreference<Preference>(AADisplayConfig.AapRootKeepAlive.key)
+                ?.setOnPreferenceChangeListener { _, _ ->
+                    // preference 会在 listener 返回后才落盘；post 保证 sync 读到新值。
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(requireContext())
+                    }
+                    true
+                }
         }
 
         /**

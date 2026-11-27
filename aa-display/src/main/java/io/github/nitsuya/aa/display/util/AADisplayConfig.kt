@@ -80,6 +80,9 @@ sealed class AADisplayConfig<T>(val key: String) {
     // 设备内路线审计日志（App 与 gearhead 钩子共用）。默认开，便于排查 AAP 自启/连接。
     object RouteAudit: BooleanConfig("RouteAudit", true)
 
+    // AAP 路线 root 常驻守护：用 root 保持前台服务并在重启后拉起（写入 /data/adb/service.d）。
+    object AapRootKeepAlive: BooleanConfig("AapRootKeepAlive", true)
+
 
     abstract class StringConfig(key: String, private val defValue: String? = null): AADisplayConfig<String?>(key){
         override fun get(config: SharedPreferences?): String? = config?.getString(key, defValue)?.trim()?.let {

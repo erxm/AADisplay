@@ -158,6 +158,13 @@
             app:summary="@string/pref_view_route_audit_summary"
             app:iconSpaceReserved="false" />
 
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="AapRootKeepAlive"
+            app:defaultValue="true"
+            app:title="@string/pref_root_keepalive_title"
+            app:summary="@string/pref_root_keepalive_summary"
+            app:iconSpaceReserved="false" />
+
     </PreferenceCategory>
 
     <!-- ============ Android Auto 属性覆盖 ============ -->

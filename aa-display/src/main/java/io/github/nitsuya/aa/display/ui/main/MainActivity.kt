@@ -459,6 +459,7 @@ class MainActivity :
             } else if (!checked) {
                 AapEgressService.stop(this)
             }
+            io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
             refreshAapStatus()
         }
 
@@ -466,6 +467,7 @@ class MainActivity :
             // 无线 AAP 需要蓝牙/附近设备权限；缺什么就请求什么，USB 不受影响。
             if (ensureWirelessPermissions()) {
                 AapEgressService.start(this)
+                io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
                 Toast.makeText(this, R.string.aap_connect_requested, Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, R.string.aap_permission_needed, Toast.LENGTH_SHORT).show()
@@ -475,6 +477,8 @@ class MainActivity :
 
         baseBinding.btnAapStop.setOnClickListener {
             AapEgressService.stop(this)
+            // 用户主动停止时不要让 root keeper 立刻把它拉回来；下次启动/切路线会重新部署。
+            io.github.nitsuya.aa.display.aap.AapRootKeeper.stopNow(this)
             Toast.makeText(this, R.string.aap_stop_requested, Toast.LENGTH_SHORT).show()
             refreshAapStatus()
         }
@@ -553,6 +557,7 @@ class MainActivity :
                 AapEgressService.start(this)
             }
         }
+        io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
     }
 
     private fun updateRouteUi(aap: Boolean) {

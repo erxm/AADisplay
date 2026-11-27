@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.24#18.1-e8 (2026-11-27)
+
+### Added
+- **AAP Root 常驻守护**（设置 → 诊断日志 →「Root 常驻守护」，默认开）：
+  - App 通过 root 写 `/data/adb/aadisplay/aap-keeper.sh` 和
+    `/data/adb/service.d/aadisplay-aap-keeper.sh`（不碰系统分区）。
+  - keeper 每 30 秒确认 `AapEgressService` 存活，不在就用 root
+    `am start-foreground-service` 拉起；读取 route / AapEnabled /
+    AapRootKeepAlive，切回原版或关闭开关后自行退出。
+  - 重启后 keeper 在 /data 可读前等待，解锁后自动拉起 AAP 服务。
+  - 设计原因：HyperOS 实测会拦后台广播冷启动 App（日志
+    `Unable to launch app ... for broadcast`），manifest 蓝牙接收器在 App
+    已死/被冻结时不可靠；root keeper 不依赖 App 先被唤醒。
+- AAP 前台服务在「route=aap + 自动连接」且暂无车机时**不再 stopSelf**，
+  保持进程和动态蓝牙接收器，等车机 ACL。
+
+### Changed
+- 版本号：
+  - `versionName`: `0.24#18.1-e8`
+  - `versionCode`: `3022`
+
 ## v0.24#18.1-e7 (2026-11-27)
 
 ### Added

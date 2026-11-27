@@ -191,6 +191,12 @@ class AapEgressService : Service() {
                 if (target == null) {
                     Log.i(TAG, "没有已连接且支持无线 Android Auto 的蓝牙设备")
                     RouteAuditLog.log("wireless connect: no connected AA head unit")
+                    // AAP + 自动连接：前台服务不退出，保持进程和动态蓝牙接收器，
+                    // 等车机 ACL 一上来就连接。root keeper 会负责在服务被杀后重启。
+                    if (route() == AapConsts.ROUTE_AAP && aapEnabled() && !hasUsbAccessory()) {
+                        RouteAuditLog.log("wireless waiting for car; service stays foreground")
+                        return@Thread
+                    }
                     if (!hasUsbAccessory()) stopSelf()
                     return@Thread
                 }
@@ -210,11 +216,19 @@ class AapEgressService : Service() {
             } catch (e: WirelessPermissionException) {
                 Log.w(TAG, "无线 AAP 缺少权限：${e.missing.joinToString()}")
                 RouteAuditLog.log("wireless connect permission failed: missing ${e.missing.joinToString()}")
-                if (!hasUsbAccessory()) stopSelf()
+                if (route() == AapConsts.ROUTE_AAP && aapEnabled()) {
+                    RouteAuditLog.log("wireless permission failed; service stays foreground")
+                } else if (!hasUsbAccessory()) {
+                    stopSelf()
+                }
             } catch (e: Throwable) {
                 Log.e(TAG, "无线 AAP 连接失败", e)
                 RouteAuditLog.log("wireless connect failed", e)
-                if (!hasUsbAccessory()) stopSelf()
+                if (route() == AapConsts.ROUTE_AAP && aapEnabled()) {
+                    RouteAuditLog.log("wireless failed; service stays for next BT event")
+                } else if (!hasUsbAccessory()) {
+                    stopSelf()
+                }
             }
         }, "aap-wireless-connect").start()
     }

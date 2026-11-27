@@ -6,6 +6,7 @@ import com.github.kyuubiran.ezxhelper.utils.tryOrNull
 import com.google.android.material.color.DynamicColors
 import com.topjohnwu.superuser.Shell
 import io.github.nitsuya.aa.display.aap.AapAutoStartReceiver
+import io.github.nitsuya.aa.display.aap.AapRootKeeper
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.RemoteConfigMirror
 import io.github.nitsuya.aa.display.util.RouteAuditLog
@@ -41,6 +42,8 @@ class Application: android.app.Application() {
         // manifest receiver 是冷启动主路径；动态 receiver 只在进程活着时生效，
         // 但同时作为 OEM 拦 manifest 蓝牙广播时的诊断/兜底。
         AapAutoStartReceiver.registerDynamic(this)
+        // AAP + root 常驻：App 一启动就确保 root keeper 存在；它也负责重启后拉起服务。
+        AapRootKeeper.sync(this)
         DynamicColors.applyToActivitiesIfAvailable(this)
     }
 

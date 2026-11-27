@@ -104,6 +104,8 @@
     <string name="pref_category_diagnostics">诊断日志</string>
     <string name="pref_route_audit_title">记录路线日志</string>
     <string name="pref_route_audit_summary">记录蓝牙投递、设备 UUID、AAP 连接与 WSEM 拦截；关闭后停止写入</string>
+    <string name="pref_root_keepalive_title">Root 常驻守护</string>
+    <string name="pref_root_keepalive_summary">用 root 保持 AAP 前台服务并在重启后自动拉起；会写入 /data/adb/service.d（需要 root，不碰系统分区）</string>
     <string name="pref_view_route_audit_title">查看日志</string>
     <string name="pref_view_route_audit_summary">查看 App 与 gearhead 钩子的路线审计记录</string>
     <string name="route_audit_title">路线日志</string>
