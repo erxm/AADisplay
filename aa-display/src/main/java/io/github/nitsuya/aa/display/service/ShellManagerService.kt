@@ -48,13 +48,9 @@ class ShellManagerService: Service() {
                     return false
                 }
                 val result = shell.newJob().add(*commands).exec()
-                Log.i(
-                    TAG,
-                    "shell[$phase]: success=${result.isSuccess}, code=${result.code}, " +
-                        "commands=${commands.joinToString(" | ")}, " +
-                        "out=${result.out.joinToString("\\n").take(512)}, " +
-                        "err=${result.err.joinToString("\\n").take(512)}"
-                )
+                // 不要记录命令原文和 stdout/stderr：这些字段来自用户配置，可能包含
+                // token、路径或私密输出，logcat 对其他调试进程可见。
+                Log.i(TAG, "shell[$phase]: success=${result.isSuccess}, code=${result.code}")
                 result.isSuccess
             } catch (e: Throwable) {
                 Log.e(TAG, "shell[$phase] threw", e)

@@ -17,6 +17,7 @@ SELF=/data/adb/aadisplay/aap-keeper.sh
 # (e10 regression). The PID-file ownership check in the loop below handles any
 # keeper that survived.
 echo $$ > "$PIDFILE"
+chmod 600 "$PIDFILE" 2>/dev/null
 
 audit=1
 LOG() {
