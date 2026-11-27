@@ -4,9 +4,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.Manifest
 import android.app.Service
+import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
@@ -61,6 +64,23 @@ class AapEgressService : Service() {
                 SharedPreferencesAccess.openForHooks(context, AADisplayConfig.ConfigName),
             )
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: AapConsts.ROUTE_LEGACY
+
+        /** 无线 AAP 需要的最小权限集；App UI 与蓝牙自启接收器共用。 */
+        val WIRELESS_PERMISSIONS = listOf(
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.NEARBY_WIFI_DEVICES,
+        )
+
+        fun missingWirelessPermissions(context: Context): List<String> =
+            WIRELESS_PERMISSIONS.filter {
+                context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+            }
+
+        fun autoConnectEnabled(context: Context): Boolean = runCatching {
+            AADisplayConfig.AapEnabled.get(
+                SharedPreferencesAccess.openForHooks(context, AADisplayConfig.ConfigName),
+            )
+        }.getOrDefault(true)
 
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, AapEgressService::class.java)) }
@@ -151,6 +171,14 @@ class AapEgressService : Service() {
                     return@Thread
                 }
                 val transport = connector.connectBlocking(target)
+                // 握手期间 App 可能已经切回原版路线（或关掉 AAP 出口）。
+                // 此时不能把刚拿到的车机连接交给 AAP 会话，否则两条路线又会打架。
+                if (route() != AapConsts.ROUTE_AAP || !aapEnabled()) {
+                    Log.i(TAG, "路线在无线握手期间切换，丢弃 AAP 连接")
+                    runCatching { transport.close() }
+                    if (!hasUsbAccessory()) stopSelf()
+                    return@Thread
+                }
                 AapEgress.start(this, transport)
             } catch (e: WirelessPermissionException) {
                 Log.w(TAG, "无线 AAP 缺少权限：${e.missing.joinToString()}")
@@ -229,6 +257,8 @@ class AapEgressService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             AapConsts.ACTION_STOP -> {
+                // 停止时不仅断已有 session，还要取消可能正在跑的 RFCOMM/WPP/Wi-Fi join。
+                runCatching { wirelessConnector?.abortInFlight() }
                 AapEgress.stop()
                 stopSelf()
                 return START_NOT_STICKY
@@ -248,7 +278,14 @@ class AapEgressService : Service() {
                 registerWirelessStarter()
                 val connector = wirelessConnector
                     ?: WirelessConnector(this, wirelessLog).also { wirelessConnector = it }
-                connectWireless(connector)
+                // 蓝牙 ACL 广播可能比服务启动早：接收器把车机对象一起带进来，省一次 SDP 查询。
+                val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                }
+                connectWireless(connector, device)
                 return START_STICKY
             }
             else -> {
@@ -367,6 +404,8 @@ class AapEgressService : Service() {
         AapEgress.onSessionRunning = null
         runCatching { wirelessStarter?.unregister() }
         wirelessStarter = null
+        // 服务被停掉（含路线切回原版）时，后台连接线程可能还在 RFCOMM/Wi-Fi join 里。
+        runCatching { wirelessConnector?.abortInFlight() }
         wirelessConnector = null
         handler.removeCallbacksAndMessages(null)
         reconnectScheduled = false

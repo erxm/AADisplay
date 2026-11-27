@@ -76,6 +76,14 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
 
     /**
+     * 正在进行中的一次连接尝试。路线切回原版或服务销毁时，仅仅关闭已经建立的
+     * session 不够：RFCOMM 连接/WPP 交换/WifiNetworkSpecifier join 还在后台线程里跑，
+     * 会和 Android Auto 抢车机。abortInFlight() 让这些步骤立刻退出并释放资源。
+     */
+    @Volatile
+    private var activeAttempt: Attempt? = null
+
+    /**
      * Bonded head units offering wireless Android Auto that are already connected over Bluetooth.
      * For the case where the car was connected before AARE could react to the ACL-connect
      * broadcast (#56): we can't wait for an edge that already passed, so we look at the current
@@ -101,24 +109,45 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
      */
     suspend fun connect(device: BluetoothDevice): Transport {
         val attempt = Attempt(device)
-        val result = CompletableDeferred<Transport>()
-        thread(name = "aa-wireless-connect", isDaemon = true) {
-            try {
-                result.complete(attempt.run())
-            } catch (t: Throwable) {
-                result.completeExceptionally(t)
-            }
-        }
+        activeAttempt = attempt
         try {
-            return result.await()
-        } catch (e: CancellationException) {
-            attempt.abort()
-            throw e
+            val result = CompletableDeferred<Transport>()
+            thread(name = "aa-wireless-connect", isDaemon = true) {
+                try {
+                    result.complete(attempt.run())
+                } catch (t: Throwable) {
+                    result.completeExceptionally(t)
+                }
+            }
+            try {
+                return result.await()
+            } catch (e: CancellationException) {
+                attempt.abort()
+                throw e
+            }
+        } finally {
+            if (activeAttempt === attempt) activeAttempt = null
         }
     }
 
     /** Blocking variant of [connect], for callers that already have a worker thread. */
-    fun connectBlocking(device: BluetoothDevice): Transport = Attempt(device).run()
+    fun connectBlocking(device: BluetoothDevice): Transport {
+        val attempt = Attempt(device)
+        activeAttempt = attempt
+        try {
+            return attempt.run()
+        } finally {
+            if (activeAttempt === attempt) activeAttempt = null
+        }
+    }
+
+    /**
+     * 取消正在进行的连接。幂等；没有在途尝试时什么都不做。
+     * 调用方：服务停止、路线切回原版。
+     */
+    fun abortInFlight() {
+        activeAttempt?.abort()
+    }
 
     /** Permissions [connect] needs on this Android version; the UI can request the missing ones. */
     fun requiredPermissions(): List<String> = bluetoothPermissions() + wifiPermissions()

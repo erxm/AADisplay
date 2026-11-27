@@ -32,6 +32,12 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="io.github.nitsuya.aa.display.permission.HEAD_UNIT_SERVER" />
 
+    <!-- 路线切换广播：模块 App → gearhead 主进程，要求发送方持有本模块签名权限。 -->
+    <permission
+        android:name="io.github.nitsuya.aa.display.permission.ROUTE_CONTROL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="io.github.nitsuya.aa.display.permission.ROUTE_CONTROL" />
+
     <!-- AAP 自研出口（不经过 Android Auto）：USB accessory 通道 + 长时间前台服务 -->
     <uses-feature
         android:name="android.hardware.usb.accessory"
@@ -139,6 +145,19 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|dataSync" />
+        <!--
+            车机蓝牙连上时把 AAP 服务拉起来。ACL_CONNECTED / ACTION_UUID 仍会送到
+            manifest receiver（见 WirelessAutoStarter 的注释），是重启后 AAP 自启的唯一入口。
+            exported=false：只接受系统蓝牙栈的广播。
+        -->
+        <receiver
+            android:name=".aap.AapAutoStartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.UUID" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".ui.setting.ChoiceActivity"
             android:exported="false"
