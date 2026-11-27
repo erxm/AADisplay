@@ -122,6 +122,10 @@ object CoreManager : ICoreManager, DeathRecipient {
         getService()?.onDestroyDisplay()
     }
 
+    override fun notifyRouteChanged(route: String) {
+        getService()?.notifyRouteChanged(route)
+    }
+
     override fun startLauncher() {
         getService()?.startLauncher()
     }

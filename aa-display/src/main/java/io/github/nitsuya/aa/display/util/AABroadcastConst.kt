@@ -12,5 +12,14 @@ interface AABroadcastConst {
 
         /** Coolwalk 侧边栏空间已回收，投屏可按整块车机宽度重新布局。 */
         val ACTION_COOLWALK_FULL_BLEED = "aa.display.action.COOLWALK_FULL_BLEED"
+
+        /**
+         * 模块 App → gearhead 主进程：投屏路线刚切换。
+         * 接收方注册时要求 [PERMISSION_ROUTE_CONTROL]（signature 级），只有本模块签名的
+         * 应用能发；用于让原版无线 setup 立刻让出车机通道。
+         */
+        val ACTION_ROUTE_CHANGED = "aa.display.action.ROUTE_CHANGED"
+        val EXTRA_ROUTE = "aa.display.extra.ROUTE"
+        val PERMISSION_ROUTE_CONTROL = "io.github.nitsuya.aa.display.permission.ROUTE_CONTROL"
     }
 }

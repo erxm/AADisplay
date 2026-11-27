@@ -15,6 +15,7 @@ import io.github.nitsuya.aa.display.xposed.hook.aa.AaMediaPlaceholderHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaPropsHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaSignatureHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaUiHook
+import io.github.nitsuya.aa.display.xposed.hook.aa.AaWirelessSetupVetoHook
 import io.github.nitsuya.aa.display.xposed.log
 import org.luckypray.dexkit.DexKitBridge
 import kotlin.system.measureTimeMillis
@@ -42,8 +43,16 @@ object AndroidAuoHook : BaseHook() {
     override val tagName: String = "AAD_AndroidAuoHook"
     override fun init(target: HookTarget) {
         val processName = target.processName
-        val supported = listOf(AaBasicsHook, AaSignatureHook, AaDpiHook, AaBtnEventHook, AaUiHook, AaMediaPlaceholderHook, AaPropsHook)
-            .filter { i -> i.isSupportProcess(processName) }
+        val supported = listOf(
+            AaBasicsHook,
+            AaSignatureHook,
+            AaDpiHook,
+            AaBtnEventHook,
+            AaUiHook,
+            AaMediaPlaceholderHook,
+            AaPropsHook,
+            AaWirelessSetupVetoHook,
+        ).filter { i -> i.isSupportProcess(processName) }
         if(supported.isEmpty()) return
 
         val config = HookPreferences.get()

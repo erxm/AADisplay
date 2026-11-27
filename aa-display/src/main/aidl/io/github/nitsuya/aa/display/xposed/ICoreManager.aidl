@@ -63,4 +63,10 @@ interface ICoreManager {
      * mirroring / phone-side DisplayWindow. Appended at end to keep Stub ordinals stable.
      */
     void onExternalDisplayAttached(int displayId, int width, int height, int densityDpi, IVirtualDisplayCreatedListener listener);
+
+    /**
+     * App 刚切换投屏路线。route=aap 时 system_server 立即拆掉仍在运行的原版会话，
+     * 避免它继续占用车机；门禁本身每次建屏都会实时读配置。末尾追加，保持 Stub ordinal 稳定。
+     */
+    oneway void notifyRouteChanged(String route);
 }

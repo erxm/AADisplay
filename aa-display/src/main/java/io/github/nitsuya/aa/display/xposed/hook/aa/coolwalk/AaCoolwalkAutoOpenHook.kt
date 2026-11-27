@@ -11,6 +11,7 @@ import com.github.kyuubiran.ezxhelper.utils.loadClass
 import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.service.AaActivityService
 import io.github.nitsuya.aa.display.util.AABroadcastConst
+import io.github.nitsuya.aa.display.xposed.RouteGate
 import io.github.nitsuya.aa.display.xposed.hook.HookTarget
 import io.github.nitsuya.aa.display.xposed.log
 import io.github.nitsuya.aa.display.xposed.logDebug
@@ -42,6 +43,7 @@ object AaCoolwalkAutoOpenHook {
         bypassRearmGap: Boolean = false,
     ) {
         if (!env.autoOpenEnabled) return
+        if (legacyAutoOpenBlocked()) return
         if (env.startMethod == null) {
             log(CoolwalkHookEnv.TAG, "AaUiHook: AutoOpen skip ($reason): startMethod null")
             return
@@ -97,6 +99,7 @@ object AaCoolwalkAutoOpenHook {
      */
     fun scheduleFullBleedRelaunch(env: CoolwalkHookEnv, reason: String, force: Boolean = false) {
         if (!env.autoOpenEnabled) return
+        if (legacyAutoOpenBlocked()) return
         if (env.startMethod == null) return
         if (!force && !env.mAaDisplayShownThisSession) {
             logDebug(CoolwalkHookEnv.TAG, "AaUiHook: full-bleed relaunch ($reason) → AutoOpen (not shown)")
@@ -185,6 +188,7 @@ object AaCoolwalkAutoOpenHook {
     }
 
     private fun tryAutoOpenAaDisplay(env: CoolwalkHookEnv, delayMs: Long) {
+        if (legacyAutoOpenBlocked()) return
         if (env.mAaDisplayShownThisSession) {
             markAaDisplayShown(env, "flag")
             return
@@ -209,6 +213,16 @@ object AaCoolwalkAutoOpenHook {
         } catch (e: Throwable) {
             log(CoolwalkHookEnv.TAG, "AaUiHook: AutoOpen failed at $label", e)
         }
+    }
+
+    /**
+     * AAP 路线下绝不能再拉起原版投屏。门禁在这里实时读 `AapRoute`，
+     * 不沿用安装时的 `autoOpenEnabled` 快照，保证 App 里一切换就生效。
+     */
+    private fun legacyAutoOpenBlocked(): Boolean {
+        if (!RouteGate.isAap()) return false
+        logDebug(CoolwalkHookEnv.TAG, "AaUiHook: AutoOpen skipped (AapRoute=aap)")
+        return true
     }
 
     private fun registerAutoOpenShownReceiver(env: CoolwalkHookEnv) {

@@ -7,6 +7,7 @@ import android.os.*
 import android.view.*
 import com.github.kyuubiran.ezxhelper.utils.*
 import io.github.nitsuya.aa.display.BuildConfig
+import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.model.RecentTask
 import io.github.nitsuya.aa.display.ui.aa.AaVirtualDisplayAdapter
 import io.github.nitsuya.aa.display.ui.window.DisplayWindow
@@ -601,7 +602,11 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
     }
 
     override fun onCreateDisplay(width: Int, height: Int, densityDpi: Int, surface: Surface?, listener: IVirtualDisplayCreatedListener){
-        launchDisplayAttach(width, height, densityDpi, surface, Display.INVALID_DISPLAY, listener, "onCreateDisplay")
+        // legacy 路径：system_server 自己建 VirtualDisplay，只有原版路线允许。
+        launchDisplayAttach(
+            width, height, densityDpi, surface, Display.INVALID_DISPLAY,
+            legacyPath = true, listener = listener, entry = "onCreateDisplay",
+        )
     }
 
     /**
@@ -609,15 +614,29 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
      * system_server 只接管任务托管/输入注入/镜像/手机端悬浮窗，不再自己建屏。
      */
     override fun onExternalDisplayAttached(displayId: Int, width: Int, height: Int, densityDpi: Int, listener: IVirtualDisplayCreatedListener) {
-        launchDisplayAttach(width, height, densityDpi, null, displayId, listener, "onExternalDisplayAttached")
+        // AAP 路线 B：VirtualDisplay 由 App 进程创建，这里只接管任务/输入/镜像。
+        // 这条路径本身属于 AAP，绝不能套用“AAP 模式禁止原版建屏”的门禁。
+        launchDisplayAttach(
+            width, height, densityDpi, null, displayId,
+            legacyPath = false, listener = listener, entry = "onExternalDisplayAttached",
+        )
     }
 
     private fun launchDisplayAttach(
         width: Int, height: Int, densityDpi: Int,
         surface: Surface?, externalDisplayId: Int,
+        legacyPath: Boolean,
         listener: IVirtualDisplayCreatedListener, entry: String,
     ) {
         safeMainScope.launch {
+            if (legacyPath && RouteGate.isAap()) {
+                // 路线仲裁的最后一道闸：即使原版钩子漏网拉起 AaActivityService，
+                // 也绝不在 AAP 模式下再建一块 AADisplay 虚拟屏。
+                log(TAG, "$entry refused: AapRoute=aap")
+                runCatching { listener.onAvailableDisplay(Display.INVALID_DISPLAY, false) }
+                    .onFailure { android.util.Log.d(TAG, "$entry refused listener callback failed", it) }
+                return@launch
+            }
             log(
                 TAG,
                 "$entry request: ${width}x$height,$densityDpi surface=${surface != null} external=$externalDisplayId existing=${mAaVirtualDisplayAdapter != null}"
@@ -785,6 +804,32 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
             log(TAG, "setDisplaySurface: surface=${surface != null}, display=${mAaVirtualDisplayAdapter?.mDisplayId ?: Display.INVALID_DISPLAY}")
             runCatching { mAaVirtualDisplayAdapter?.setSurface(surface) }
                 .onFailure { log(TAG, "setDisplaySurface failed", it) }
+        }
+    }
+
+    /**
+     * App 切到 AAP：立即拆掉仍在运行的原版会话，不等 60s 延迟销毁。
+     * 延迟销毁是给“同一路线断线重连”用的；路线已经换了，继续保留只会占住车机。
+     */
+    override fun notifyRouteChanged(route: String) {
+        log(TAG, "notifyRouteChanged: $route")
+        if (route != AapConsts.ROUTE_AAP) return
+        safeMainScope.launch {
+            // 外接（AAP Route B）会话是当前路线自己的，不能拆；只清理 system_server 建屏的原版会话。
+            if (mAaVirtualDisplayAdapter?.mExternalOwned == true ||
+                mCreatingAdapter?.mExternalOwned == true
+            ) {
+                log(TAG, "route=aap: keep external-owned (AAP) display")
+                return@launch
+            }
+            val active = mAaVirtualDisplayAdapter != null ||
+                mCreatingAdapter != null ||
+                mDisplayWindow != null ||
+                mDisplayCreateInProgress
+            if (!active) return@launch
+            log(TAG, "route=aap: tearing down legacy projection immediately")
+            mDestroyInProgress = true
+            teardownDisplayNow()
         }
     }
 
