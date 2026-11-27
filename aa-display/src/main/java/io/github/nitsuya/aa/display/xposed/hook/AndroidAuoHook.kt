@@ -7,6 +7,7 @@ import com.github.kyuubiran.ezxhelper.init.EzXHelperInit
 import com.github.kyuubiran.ezxhelper.utils.findMethod
 import com.github.kyuubiran.ezxhelper.utils.hookBefore
 import de.robv.android.xposed.XC_MethodHook
+import io.github.nitsuya.aa.display.xposed.HookAuditLog
 import io.github.nitsuya.aa.display.xposed.HookPreferences
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaBasicsHook
 import io.github.nitsuya.aa.display.xposed.hook.aa.AaBtnEventHook
@@ -79,11 +80,18 @@ object AndroidAuoHook : BaseHook() {
             onCreateApplication?.unhook()
             try {
                 EzXHelperInit.initAppContext()
-                // 不依赖 DexKit：即使特征失配，App 侧也要能启停车机服务器。
-                (param.args.getOrNull(0) as? Application)?.let { app ->
+                val app = param.args.getOrNull(0) as? Application
+                if (app != null) {
+                    // 设备内审计：WSEM veto / stop / anchor 不再只依赖 logcat。
+                    HookAuditLog.install(app, target.processName)
+                    // 不依赖 DexKit：即使特征失配，App 侧也要能启停车机服务器。
                     runCatching { HeadUnitServerBridge.register(app) }
                         .onFailure { e -> log(tagName, "HeadUnitServerBridge register failed", e) }
                 }
+                HookAuditLog.log(
+                    "AndroidAuoHook init process=${target.processName} " +
+                        "hooks=${hooks.joinToString { it.tagName }}"
+                )
                 System.loadLibrary("dexkit")
                 val readyHooks = mutableListOf<AaHook>()
                 DexKitBridge.create(sourceDir).use { bridge ->
@@ -105,7 +113,11 @@ object AndroidAuoHook : BaseHook() {
                 }
                 readyHooks.forEach { h ->
                     runCatching { h.hook(config, target) }
-                        .onFailure { e -> log(tagName, "${h.tagName} hook failed", e) }
+                        .onSuccess { HookAuditLog.log("${h.tagName} installed") }
+                        .onFailure { e ->
+                            log(tagName, "${h.tagName} hook failed", e)
+                            HookAuditLog.log("${h.tagName} hook failed: ${e.javaClass.simpleName}: ${e.message}")
+                        }
                 }
             } catch (t: Throwable) {
                 log(tagName, "AndroidAuoHook init failed", t)

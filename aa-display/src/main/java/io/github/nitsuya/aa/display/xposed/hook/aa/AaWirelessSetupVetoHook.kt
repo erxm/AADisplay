@@ -14,12 +14,15 @@ import com.github.kyuubiran.ezxhelper.utils.hookAfter
 import com.github.kyuubiran.ezxhelper.utils.hookBefore
 import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.util.AABroadcastConst
+import io.github.nitsuya.aa.display.xposed.HookAuditLog
 import io.github.nitsuya.aa.display.xposed.RouteGate
 import io.github.nitsuya.aa.display.xposed.hook.AaHook
 import io.github.nitsuya.aa.display.xposed.hook.HookTarget
 import io.github.nitsuya.aa.display.xposed.log
+import io.github.nitsuya.aa.display.xposed.logDebug
 import org.luckypray.dexkit.DexKitBridge
 import java.lang.ref.WeakReference
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 
 /**
@@ -69,7 +72,10 @@ object AaWirelessSetupVetoHook : AaHook() {
             runCatching { data.getMethodInstance(target.classLoader) }.getOrNull()
         }.firstOrNull { method ->
             method.returnType == Int::class.javaPrimitiveType && method.parameterCount == 2
-        } ?: throw NoSuchMethodException("$tagName: wireless setup start not found ($START_STRING)")
+        } ?: run {
+            HookAuditLog.log("WSEM anchor NOT FOUND ($START_STRING)")
+            throw NoSuchMethodException("$tagName: wireless setup start not found ($START_STRING)")
+        }
 
         val stop = bridge.findMethod {
             matcher { usingStrings(STOP_STRING) }
@@ -83,12 +89,11 @@ object AaWirelessSetupVetoHook : AaHook() {
 
         startMethod = start
         stopMethod = stop
-        log(
-            tagName,
-            "wireless setup anchor: start=${start.declaringClass.name}#${start.name}" +
-                "(${start.parameterTypes.joinToString { it.name }}):${start.returnType.name} " +
-                "stop=${stop?.let { "${it.declaringClass.name}#${it.name}" } ?: "not found"}",
-        )
+        val anchor = "start=${start.declaringClass.name}#${start.name}" +
+            "(${start.parameterTypes.joinToString { it.name }}):${start.returnType.name} " +
+            "stop=${stop?.let { "${it.declaringClass.name}#${it.name}" } ?: "not found"}"
+        log(tagName, "wireless setup anchor: $anchor")
+        HookAuditLog.log("WSEM anchor: $anchor")
     }
 
     override fun hook(config: SharedPreferences?, target: HookTarget) {
@@ -106,7 +111,9 @@ object AaWirelessSetupVetoHook : AaHook() {
             val now = SystemClock.uptimeMillis()
             if (now - lastVetoLogUptimeMs >= 5_000L) {
                 lastVetoLogUptimeMs = now
-                log(tagName, "vetoed AA wireless setup (AapRoute=aap): device=${param.args.getOrNull(0)}")
+                val device = param.args.getOrNull(0)
+                log(tagName, "vetoed AA wireless setup (AapRoute=aap): device=$device")
+                HookAuditLog.log("WSEM VETO device=$device result=0")
             }
         }
         method.hookAfter { param ->
@@ -117,6 +124,7 @@ object AaWirelessSetupVetoHook : AaHook() {
                 stopActiveManager()
             }
         }
+        HookAuditLog.log("hook installed (start=${method.declaringClass.name}#${method.name})")
         registerRouteReceiver()
     }
 
@@ -125,9 +133,13 @@ object AaWirelessSetupVetoHook : AaHook() {
      * 内部会关 RFCOMM/WPP 并释放车机 Wi-Fi）。
      */
     private fun stopActiveManager() {
-        val manager = activeManager?.get() ?: return
+        val manager = activeManager?.get() ?: run {
+            HookAuditLog.log("stop requested: no active WSEM instance")
+            return
+        }
         val method = stopMethod ?: run {
             log(tagName, "route=aap but stop method missing; active AA session may keep the car")
+            HookAuditLog.log("stop requested: stop method missing")
             return
         }
         activeManager = null
@@ -135,8 +147,25 @@ object AaWirelessSetupVetoHook : AaHook() {
         // WSEM 的状态机在 gearhead 自己的 handler 线程上，主线程调用会被它内部的线程断言拒绝。
         Handler(Looper.getMainLooper()).post {
             runCatching { method.invoke(manager) }
-                .onSuccess { log(tagName, "stopped active AA wireless setup for route switch") }
-                .onFailure { log(tagName, "stop active AA wireless setup failed", it) }
+                .onSuccess {
+                    log(tagName, "stopped active AA wireless setup for route switch")
+                    HookAuditLog.log("stop active WSEM: ok")
+                }
+                .onFailure { t ->
+                    val cause = (t as? InvocationTargetException)?.targetException ?: t
+                    if (cause is IllegalStateException &&
+                        cause.message?.contains("already stopped", ignoreCase = true) == true
+                    ) {
+                        // 这是旧会话已经自然结束时的正常路径；不值得一条 E + 堆栈。
+                        logDebug(tagName, "stop active WSEM ignored: already stopped")
+                        HookAuditLog.log("stop active WSEM: already stopped")
+                    } else {
+                        log(tagName, "stop active AA wireless setup failed", cause)
+                        HookAuditLog.log(
+                            "stop active WSEM failed: ${cause.javaClass.simpleName}: ${cause.message}"
+                        )
+                    }
+                }
         }
     }
 
@@ -147,7 +176,9 @@ object AaWirelessSetupVetoHook : AaHook() {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     if (intent?.action != AABroadcastConst.ACTION_ROUTE_CHANGED) return
-                    if (intent.getStringExtra(AABroadcastConst.EXTRA_ROUTE) != AapConsts.ROUTE_AAP) return
+                    val route = intent.getStringExtra(AABroadcastConst.EXTRA_ROUTE)
+                    HookAuditLog.log("route broadcast received: $route")
+                    if (route != AapConsts.ROUTE_AAP) return
                     stopActiveManager()
                 }
             }
@@ -161,8 +192,10 @@ object AaWirelessSetupVetoHook : AaHook() {
             )
             routeReceiverRegistered = true
             log(tagName, "route receiver registered (pid=${android.os.Process.myPid()})")
+            HookAuditLog.log("route receiver registered")
         }.onFailure {
             log(tagName, "route receiver register failed", it)
+            HookAuditLog.log("route receiver register failed: ${it.javaClass.simpleName}: ${it.message}")
         }
     }
 }

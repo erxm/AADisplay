@@ -25,6 +25,7 @@ import io.github.nitsuya.aa.display.aap.wireless.WirelessAutoStarter
 import io.github.nitsuya.aa.display.aap.wireless.WirelessConnector
 import io.github.nitsuya.aa.display.aap.wireless.WirelessPermissionException
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import net.prototux.aare.aap.AapLog
 import java.net.InetAddress
@@ -106,9 +107,18 @@ class AapEgressService : Service() {
 
     /** 无线 AAP 复用 AARE 的日志接口（前缀与有线的 AapEgress 分开，便于过滤）。 */
     private val wirelessLog = object : AapLog {
-        override fun i(msg: String) { Log.i(TAG, msg) }
-        override fun w(msg: String, t: Throwable?) { Log.w(TAG, msg, t) }
-        override fun e(msg: String, t: Throwable?) { Log.e(TAG, msg, t) }
+        override fun i(msg: String) {
+            Log.i(TAG, msg)
+            RouteAuditLog.log("wireless: $msg")
+        }
+        override fun w(msg: String, t: Throwable?) {
+            Log.w(TAG, msg, t)
+            RouteAuditLog.log("wireless W: $msg${t?.let { " (${it.javaClass.simpleName}: ${it.message})" } ?: ""}")
+        }
+        override fun e(msg: String, t: Throwable?) {
+            Log.e(TAG, msg, t)
+            RouteAuditLog.log("wireless E: $msg${t?.let { " (${it.javaClass.simpleName}: ${it.message})" } ?: ""}")
+        }
     }
     private var wirelessConnector: WirelessConnector? = null
     private var wirelessStarter: WirelessAutoStarter? = null
@@ -130,6 +140,8 @@ class AapEgressService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        RouteAuditLog.install(this)
+        RouteAuditLog.log("service onCreate")
         startAsForeground()
         AapEgress.onSessionClosed = { reason -> onSessionClosed(reason) }
         AapEgress.onSessionRunning = { reconnectAttempt = 0 }
@@ -142,7 +154,12 @@ class AapEgressService : Service() {
      */
     private fun registerWirelessStarter() {
         if (wirelessStarter != null) return
-        if (!aapEnabled() || route() != AapConsts.ROUTE_AAP) return
+        val enabled = aapEnabled()
+        val currentRoute = route()
+        if (!enabled || currentRoute != AapConsts.ROUTE_AAP) {
+            RouteAuditLog.log("wireless starter skipped: enabled=$enabled route=$currentRoute")
+            return
+        }
         val connector = wirelessConnector
             ?: WirelessConnector(this, wirelessLog).also { wirelessConnector = it }
         wirelessStarter = WirelessAutoStarter(this, wirelessLog) { device ->
@@ -151,8 +168,10 @@ class AapEgressService : Service() {
         }.also {
             try {
                 it.register()
+                RouteAuditLog.log("wireless starter registered")
             } catch (e: WirelessPermissionException) {
                 Log.i(TAG, "无线 AAP 未启用：缺少 ${e.missing.joinToString()}")
+                RouteAuditLog.log("wireless starter register failed: missing ${e.missing.joinToString()}")
                 wirelessStarter = null
             }
         }
@@ -160,31 +179,41 @@ class AapEgressService : Service() {
 
     /** 无线连接：蓝牙已连上的车机优先，否则让连接器自己找。 */
     private fun connectWireless(connector: WirelessConnector, device: android.bluetooth.BluetoothDevice? = null) {
-        if (AapEgress.isRunning) return
+        if (AapEgress.isRunning) {
+            RouteAuditLog.log("wireless connect ignored: AAP already running")
+            return
+        }
+        RouteAuditLog.log("wireless connect begin device=${device?.address ?: "auto"}")
         mode = Mode.WIRELESS
         Thread({
             try {
                 val target = device ?: connector.findConnectedHeadUnits().firstOrNull()
                 if (target == null) {
                     Log.i(TAG, "没有已连接且支持无线 Android Auto 的蓝牙设备")
+                    RouteAuditLog.log("wireless connect: no connected AA head unit")
                     if (!hasUsbAccessory()) stopSelf()
                     return@Thread
                 }
+                RouteAuditLog.log("wireless connect target=${target.address} name=${runCatching { target.name }.getOrNull()}")
                 val transport = connector.connectBlocking(target)
                 // 握手期间 App 可能已经切回原版路线（或关掉 AAP 出口）。
                 // 此时不能把刚拿到的车机连接交给 AAP 会话，否则两条路线又会打架。
                 if (route() != AapConsts.ROUTE_AAP || !aapEnabled()) {
                     Log.i(TAG, "路线在无线握手期间切换，丢弃 AAP 连接")
+                    RouteAuditLog.log("wireless transport discarded: route changed")
                     runCatching { transport.close() }
                     if (!hasUsbAccessory()) stopSelf()
                     return@Thread
                 }
+                RouteAuditLog.log("wireless transport connected; starting AapEgress")
                 AapEgress.start(this, transport)
             } catch (e: WirelessPermissionException) {
                 Log.w(TAG, "无线 AAP 缺少权限：${e.missing.joinToString()}")
+                RouteAuditLog.log("wireless connect permission failed: missing ${e.missing.joinToString()}")
                 if (!hasUsbAccessory()) stopSelf()
             } catch (e: Throwable) {
                 Log.e(TAG, "无线 AAP 连接失败", e)
+                RouteAuditLog.log("wireless connect failed", e)
                 if (!hasUsbAccessory()) stopSelf()
             }
         }, "aap-wireless-connect").start()
@@ -255,6 +284,8 @@ class AapEgressService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        RouteAuditLog.install(this)
+        RouteAuditLog.log("service onStartCommand action=${intent?.action} startId=$startId route=${route()} auto=${aapEnabled()}")
         when (intent?.action) {
             AapConsts.ACTION_STOP -> {
                 // 停止时不仅断已有 session，还要取消可能正在跑的 RFCOMM/WPP/Wi-Fi join。
@@ -400,6 +431,7 @@ class AapEgressService : Service() {
     }
 
     override fun onDestroy() {
+        RouteAuditLog.log("service onDestroy")
         AapEgress.onSessionClosed = null
         AapEgress.onSessionRunning = null
         runCatching { wirelessStarter?.unregister() }
@@ -459,6 +491,7 @@ class AapEgressService : Service() {
     }
 
     private fun startAsForeground() {
+        RouteAuditLog.log("service startAsForeground")
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -494,12 +527,16 @@ class AapEgressService : Service() {
                     NOTIFICATION_ID, notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
                 )
+                RouteAuditLog.log("service foreground started type=connectedDevice")
             } catch (e: SecurityException) {
                 Log.w(TAG, "connectedDevice FGS 不可用，退回 dataSync", e)
+                RouteAuditLog.log("service connectedDevice FGS failed; fallback dataSync", e)
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                RouteAuditLog.log("service foreground started type=dataSync")
             }
         } else {
             startForeground(NOTIFICATION_ID, notification)
+            RouteAuditLog.log("service foreground started (legacy)")
         }
     }
 }

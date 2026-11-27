@@ -41,6 +41,7 @@ import io.github.nitsuya.aa.display.util.AABroadcastConst
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.ProjectionState
 import io.github.nitsuya.aa.display.util.RemoteConfigMirror
+import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import io.github.nitsuya.aa.display.xposed.CoreManager
 import io.github.nitsuya.template.bases.getAttr
@@ -520,6 +521,8 @@ class MainActivity :
         val aap = route == AapConsts.ROUTE_AAP
         val previous = AADisplayConfig.AapRoute.get(appConfig)
         val wasProjecting = isAnyRouteProjecting()
+        RouteAuditLog.install(this)
+        RouteAuditLog.log("route switch $previous -> $route projecting=$wasProjecting")
         appConfig.edit()
             .putString(AADisplayConfig.AapRoute.key, route)
             .commit()
