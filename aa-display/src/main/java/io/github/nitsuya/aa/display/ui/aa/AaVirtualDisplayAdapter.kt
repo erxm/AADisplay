@@ -259,14 +259,21 @@ class AaVirtualDisplayAdapter(
             log(TAG, "external mode: skip force view")
         }
         Instances.iActivityTaskManager.registerTaskStackListener(mTaskStackListener)
-        // When virtual display is created, launch default package first (if configured)
-        if(mLauncherPackage != null) {
-            startDefaultPackage()
+        // 配置了「车机显示应用」时直接起它，跳过 launcher：
+        // AAP 的外接屏一建立就开始出画，先起嘟嘟桌面会明显闪一下；AA 只是可见时机更晚。
+        val directCarApp = directCarAppPackage()
+        if (directCarApp != null) {
+            startCarAppDirect(directCarApp)
         } else {
-            // If no default package is configured, launch Home package as fallback
-            startHomeLauncher()
+            // When virtual display is created, launch default package first (if configured)
+            if(mLauncherPackage != null) {
+                startDefaultPackage()
+            } else {
+                // If no default package is configured, launch Home package as fallback
+                startHomeLauncher()
+            }
+            startCarDisplayApp()
         }
-        startCarDisplayApp()
         onVirtualDisplayCreated(mDisplayId)
     }
 
@@ -517,16 +524,36 @@ class AaVirtualDisplayAdapter(
         }
     }
 
+    /** 配置了且与 launcher/home 不同时，返回应当直接启动的车机应用包名。 */
+    private fun directCarAppPackage(): String? {
+        val prefs = HookPreferences.latest() ?: config
+        val packageName = AADisplayConfig.CarDisplayAppPackage.get(prefs)?.trim().orEmpty()
+        return packageName.takeIf {
+            it.isNotEmpty() && it != mLauncherPackage && it != mHomePackage
+        }
+    }
+
+    /**
+     * 不先起 launcher，直接启动配置的车机应用；失败时回退到 launcher/home，
+     * 避免配置错误时虚拟屏上什么都没有。
+     */
+    private fun startCarAppDirect(packageName: String) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (mDisplayId == Display.INVALID_DISPLAY || mIsDestroying) return@postDelayed
+            log(TAG, "startCarDisplayApp(direct): $packageName on display=$mDisplayId")
+            if (!startActivity(packageName, 0)) {
+                log(TAG, "startCarDisplayApp(direct) failed: $packageName; fallback launcher")
+                if (mLauncherPackage != null) startDefaultPackage() else startHomeLauncher()
+            }
+        }, 200L)
+    }
+
     /**
      * 投屏建立后额外打开用户在「车机显示应用」里选的应用。
      * 留空 / 与桌面相同则只显示车机桌面；按 Home 仍回到桌面。
      */
     private fun startCarDisplayApp() {
-        val prefs = HookPreferences.latest() ?: config
-        val packageName = AADisplayConfig.CarDisplayAppPackage.get(prefs)?.trim().orEmpty()
-        if (packageName.isEmpty() || packageName == mLauncherPackage || packageName == mHomePackage) {
-            return
-        }
+        val packageName = directCarAppPackage() ?: return
         Handler(Looper.getMainLooper()).postDelayed({
             if (mDisplayId == Display.INVALID_DISPLAY || mIsDestroying) return@postDelayed
             log(TAG, "startCarDisplayApp: $packageName on display=$mDisplayId")
