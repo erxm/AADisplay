@@ -465,8 +465,9 @@ class MainActivity :
 
         baseBinding.btnAapConnect.setOnClickListener {
             // 无线 AAP 需要蓝牙/附近设备权限；缺什么就请求什么，USB 不受影响。
+            // 手动连接不受「自动连接」开关限制（开关只管蓝牙 ACL 自动拉起）。
             if (ensureWirelessPermissions()) {
-                AapEgressService.start(this)
+                AapEgressService.start(this, manual = true)
                 io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
                 Toast.makeText(this, R.string.aap_connect_requested, Toast.LENGTH_SHORT).show()
             } else {
@@ -550,14 +551,20 @@ class MainActivity :
         if (aap && AADisplayConfig.AapEnabled.get(appConfig) && ensureWirelessPermissions()) {
             // 从原版投屏热切到 AAP 时，gearhead 的 WSEM 停止是异步的：给它一点时间
             // 释放 RFCOMM/WPP/车机 Wi-Fi，否则 AAP 的第一次握手容易撞上还在收尾的 AA。
+            // root keeper 也要等这个窗口再部署，否则它会在 grace 内抢先拉起服务。
             val graceMs = if (previous == AapConsts.ROUTE_LEGACY && wasProjecting) 1_500L else 0L
             if (graceMs > 0) {
-                routeHandler.postDelayed({ AapEgressService.start(this) }, graceMs)
+                routeHandler.postDelayed({
+                    AapEgressService.start(this)
+                    io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
+                }, graceMs)
             } else {
                 AapEgressService.start(this)
+                io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
             }
+        } else {
+            io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
         }
-        io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
     }
 
     private fun updateRouteUi(aap: Boolean) {
@@ -588,10 +595,13 @@ class MainActivity :
 
     private fun refreshAapStatus() {
         val running = AapEgress.isRunning
-        baseBinding.tvAapStatus.text = if (running) {
-            getString(R.string.aap_status_connected, AapEgress.transportName ?: "AAP")
-        } else {
-            getString(R.string.aap_status_disconnected)
+        // 服务在“等待车机”时没有会话，但仍是前台服务；停止按钮必须可用，
+        // 否则用户只能去关自动连接/切路线才能结束等待。
+        val serviceActive = AapEgressService.isForegroundActive
+        baseBinding.tvAapStatus.text = when {
+            running -> getString(R.string.aap_status_connected, AapEgress.transportName ?: "AAP")
+            serviceActive -> getString(R.string.aap_status_waiting)
+            else -> getString(R.string.aap_status_disconnected)
         }
         val statusColor = ContextCompat.getColor(
             this,
@@ -600,7 +610,7 @@ class MainActivity :
         baseBinding.aapStatusDot.backgroundTintList = ColorStateList.valueOf(statusColor)
         baseBinding.tvAapStatus.setTextColor(statusColor)
         baseBinding.btnAapConnect.isEnabled = !running
-        baseBinding.btnAapStop.isEnabled = running
+        baseBinding.btnAapStop.isEnabled = running || serviceActive
         refreshRouteActualStatus()
     }
 
@@ -644,11 +654,17 @@ class MainActivity :
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_WIRELESS) {
-            // 授权完成后，如果仍在 AAP 路线且开着自动连接，补发一次连接请求。
-            if (AapEgressService.route(this) == AapConsts.ROUTE_AAP &&
-                AADisplayConfig.AapEnabled.get(appConfig)
+            // 用户可能拒绝或只给了一部分权限；这时起服务只会进入“缺权限→重试”循环。
+            val stillMissing = AapEgressService.missingWirelessPermissions(this)
+            if (stillMissing.isEmpty() &&
+                AapEgressService.route(this) == AapConsts.ROUTE_AAP
             ) {
-                AapEgressService.start(this)
+                // 权限请求本身就来自用户点「连接」/开自动连接/切路线，按手动会话发起，
+                // 避免「自动连接」关闭时把用户明确的连接请求丢掉。
+                AapEgressService.start(this, manual = true)
+                io.github.nitsuya.aa.display.aap.AapRootKeeper.sync(this)
+            } else if (stillMissing.isNotEmpty()) {
+                Toast.makeText(this, R.string.aap_permission_needed, Toast.LENGTH_SHORT).show()
             }
             refreshAapStatus()
         }

@@ -31,6 +31,7 @@ import net.prototux.aare.aap.AapLog
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 持有 AAP 连接的前台服务。
@@ -46,7 +47,13 @@ class AapEgressService : Service() {
         /** localabstract 域监听名（抄 AARE 的 aare_hu）：`adb forward tcp:5277 localabstract:aadisplay_hu`。 */
         private const val LOCAL_LISTENER = "aadisplay_hu"
 
-        fun start(context: Context) {
+        /**
+         * 启动 AAP 出口。
+         *
+         * @param manual 用户点「连接」发起的会话：即使「自动连接」开关关闭也允许本次连接；
+         *   自动连接/keeper/USB 回调传 false，受总开关约束。
+         */
+        fun start(context: Context, manual: Boolean = false) {
             // 路线闸门：原版路线（hook gearhead）不需要 AAP 通道，插上车机时不要抢连接。
             if (route(context) != AapConsts.ROUTE_AAP) {
                 Log.i(TAG, "当前路线为原版（依赖 Android Auto），AAP 通道不启动")
@@ -55,8 +62,15 @@ class AapEgressService : Service() {
             // 用户主动发起连接时清掉上一次的 H.264 回退标记，重新按设置里的编码尝试。
             AapEgress.resetCodecFallback()
             val intent = Intent(context, AapEgressService::class.java)
+                .putExtra(AapConsts.EXTRA_MANUAL, manual)
             runCatching { context.startForegroundService(intent) }
-                .onFailure { context.startService(intent) }
+                .onFailure { first ->
+                    // Android 12+ 后台启动前台服务可能被拒；退到 startService 也失败时
+                    // 不能再把异常抛给 UI 线程（点「连接」会直接崩）。
+                    RouteAuditLog.log("startForegroundService failed; trying startService", first)
+                    runCatching { context.startService(intent) }
+                        .onFailure { RouteAuditLog.log("startService failed", it) }
+                }
         }
 
         /** 当前投屏路线；读不到配置时回退原版路线（保持既有行为不变）。 */
@@ -67,10 +81,12 @@ class AapEgressService : Service() {
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: AapConsts.ROUTE_LEGACY
 
         /** 无线 AAP 需要的最小权限集；App UI 与蓝牙自启接收器共用。 */
-        val WIRELESS_PERMISSIONS = listOf(
-            Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.NEARBY_WIFI_DEVICES,
-        )
+        val WIRELESS_PERMISSIONS: List<String> = buildList {
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+            add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            // Android 16+ 本地网络权限；AARE 明确要求，缺失时到车机热点的 TCP 会静默失败。
+            if (Build.VERSION.SDK_INT >= 36) add("android.permission.ACCESS_LOCAL_NETWORK")
+        }
 
         fun missingWirelessPermissions(context: Context): List<String> =
             WIRELESS_PERMISSIONS.filter {
@@ -85,6 +101,18 @@ class AapEgressService : Service() {
 
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, AapEgressService::class.java)) }
+        }
+
+        /**
+         * 服务进程是否活着（包括“等待车机”阶段）。等待时没有 AAP 会话，
+         * [AapEgress.isRunning] 为 false，但用户仍应能从 UI 停止这个前台服务。
+         */
+        @Volatile
+        var isForegroundActive: Boolean = false
+            private set
+
+        internal fun markForegroundActive(active: Boolean) {
+            isForegroundActive = active
         }
 
         /** 找一台 Google/Android Auto 形态的 accessory（AAP 车机在 USB 上就长这样）。 */
@@ -105,6 +133,10 @@ class AapEgressService : Service() {
     @Volatile
     private var mode = Mode.USB
 
+    /** 本次服务实例是用户手动连接（不受 AapEnabled 总开关限制）。 */
+    @Volatile
+    private var manualSession = false
+
     /** 无线 AAP 复用 AARE 的日志接口（前缀与有线的 AapEgress 分开，便于过滤）。 */
     private val wirelessLog = object : AapLog {
         override fun i(msg: String) {
@@ -122,6 +154,21 @@ class AapEgressService : Service() {
     }
     private var wirelessConnector: WirelessConnector? = null
     private var wirelessStarter: WirelessAutoStarter? = null
+
+    /** 同一时刻只允许一次无线握手：蓝牙 ACL 广播、服务启动、30s 重试可能同时到达。 */
+    private val wirelessConnecting = AtomicBoolean(false)
+
+    /**
+     * 等车机期间的有界重试。车机可能在服务起来之前就连上了（开机/解锁竞态），
+     * 错过 ACL 边沿后不能只等下一次广播；每 30s 重新扫一遍已连接车机。
+     * 只在 route=aap 且（自动连接或手动会话）时排队，服务销毁时由
+     * handler.removeCallbacksAndMessages 清掉。
+     */
+    private val wirelessWaitRetry = Runnable {
+        if (route() == AapConsts.ROUTE_AAP && autoOrManual()) {
+            wirelessConnector?.let { connectWireless(it) }
+        }
+    }
 
     @Volatile
     private var tcpPort = AapConsts.DEFAULT_TCP_PORT
@@ -142,9 +189,19 @@ class AapEgressService : Service() {
         super.onCreate()
         RouteAuditLog.install(this)
         RouteAuditLog.log("service onCreate")
-        startAsForeground()
+        // 前台通知失败（权限/系统限制）不能让服务带着“必须 startForeground”的要求
+        // 空转后被系统杀掉；记录后主动收尾，root keeper 下一轮会再试。
+        runCatching { startAsForeground() }.onFailure {
+            RouteAuditLog.log("service startAsForeground failed", it)
+            stopSelf()
+            return
+        }
+        markForegroundActive(true)
         AapEgress.onSessionClosed = { reason -> onSessionClosed(reason) }
-        AapEgress.onSessionRunning = { reconnectAttempt = 0 }
+        AapEgress.onSessionRunning = {
+            reconnectAttempt = 0
+            handler.removeCallbacks(wirelessWaitRetry)
+        }
         registerWirelessStarter()
     }
 
@@ -156,8 +213,8 @@ class AapEgressService : Service() {
         if (wirelessStarter != null) return
         val enabled = aapEnabled()
         val currentRoute = route()
-        if (!enabled || currentRoute != AapConsts.ROUTE_AAP) {
-            RouteAuditLog.log("wireless starter skipped: enabled=$enabled route=$currentRoute")
+        if ((!enabled && !manualSession) || currentRoute != AapConsts.ROUTE_AAP) {
+            RouteAuditLog.log("wireless starter skipped: enabled=$enabled manual=$manualSession route=$currentRoute")
             return
         }
         val connector = wirelessConnector
@@ -181,56 +238,93 @@ class AapEgressService : Service() {
     private fun connectWireless(connector: WirelessConnector, device: android.bluetooth.BluetoothDevice? = null) {
         if (AapEgress.isRunning) {
             RouteAuditLog.log("wireless connect ignored: AAP already running")
+            handler.removeCallbacks(wirelessWaitRetry)
             return
         }
+        if (!wirelessConnecting.compareAndSet(false, true)) {
+            RouteAuditLog.log("wireless connect ignored: attempt already in flight")
+            return
+        }
+        // 用户在排队/重试后可能已经切回原版；别在旧路线上再发起 RFCOMM/WPP。
+        if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
+            wirelessConnecting.set(false)
+            handler.removeCallbacks(wirelessWaitRetry)
+            RouteAuditLog.log("wireless connect skipped: route/auto changed")
+            return
+        }
+        handler.removeCallbacks(wirelessWaitRetry)
         RouteAuditLog.log("wireless connect begin device=${device?.address ?: "auto"}")
         mode = Mode.WIRELESS
-        Thread({
-            try {
-                val target = device ?: connector.findConnectedHeadUnits().firstOrNull()
-                if (target == null) {
-                    Log.i(TAG, "没有已连接且支持无线 Android Auto 的蓝牙设备")
-                    RouteAuditLog.log("wireless connect: no connected AA head unit")
-                    // AAP + 自动连接：前台服务不退出，保持进程和动态蓝牙接收器，
-                    // 等车机 ACL 一上来就连接。root keeper 会负责在服务被杀后重启。
-                    if (route() == AapConsts.ROUTE_AAP && aapEnabled() && !hasUsbAccessory()) {
-                        RouteAuditLog.log("wireless waiting for car; service stays foreground")
+        try {
+            Thread({
+                try {
+                    val target = device ?: connector.findConnectedHeadUnits().firstOrNull()
+                    if (target == null) {
+                        Log.i(TAG, "没有已连接且支持无线 Android Auto 的蓝牙设备")
+                        RouteAuditLog.log("wireless connect: no connected AA head unit")
+                        // AAP + 自动连接：前台服务不退出，保持进程和动态蓝牙接收器，
+                        // 等车机 ACL 一上来就连接。root keeper 会负责在服务被杀后重启。
+                        if (route() == AapConsts.ROUTE_AAP && autoOrManual() && !hasUsbAccessory()) {
+                            RouteAuditLog.log("wireless waiting for car; retry in 30s")
+                            scheduleWirelessWaitRetry()
+                            return@Thread
+                        }
+                        if (!hasUsbAccessory()) stopSelf()
                         return@Thread
                     }
-                    if (!hasUsbAccessory()) stopSelf()
-                    return@Thread
+                    RouteAuditLog.log("wireless connect target=${target.address} name=${runCatching { target.name }.getOrNull()}")
+                    // 找到车机到真正握手之间还有窗口：路线已切回原版就直接放弃，
+                    // 连 RFCOMM 都不要发起，避免和 AA 抢车机。
+                    if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
+                        RouteAuditLog.log("wireless handshake skipped: route/auto changed")
+                        return@Thread
+                    }
+                    val transport = connector.connectBlocking(target)
+                    // 握手期间 App 可能已经切回原版路线（或关掉 AAP 出口）。
+                    // 此时不能把刚拿到的车机连接交给 AAP 会话，否则两条路线又会打架。
+                    if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
+                        Log.i(TAG, "路线在无线握手期间切换，丢弃 AAP 连接")
+                        RouteAuditLog.log("wireless transport discarded: route changed")
+                        runCatching { transport.close() }
+                        if (!hasUsbAccessory()) stopSelf()
+                        return@Thread
+                    }
+                    RouteAuditLog.log("wireless transport connected; starting AapEgress")
+                    handler.removeCallbacks(wirelessWaitRetry)
+                    AapEgress.start(this, transport)
+                } catch (e: WirelessPermissionException) {
+                    Log.w(TAG, "无线 AAP 缺少权限：${e.missing.joinToString()}")
+                    RouteAuditLog.log("wireless connect permission failed: missing ${e.missing.joinToString()}")
+                    if (route() == AapConsts.ROUTE_AAP && autoOrManual()) {
+                        RouteAuditLog.log("wireless permission failed; service stays foreground; retry in 30s")
+                        scheduleWirelessWaitRetry()
+                    } else if (!hasUsbAccessory()) {
+                        stopSelf()
+                    }
+                } catch (e: Throwable) {
+                    Log.e(TAG, "无线 AAP 连接失败", e)
+                    RouteAuditLog.log("wireless connect failed", e)
+                    if (route() == AapConsts.ROUTE_AAP && autoOrManual()) {
+                        RouteAuditLog.log("wireless failed; service stays; retry in 30s")
+                        scheduleWirelessWaitRetry()
+                    } else if (!hasUsbAccessory()) {
+                        stopSelf()
+                    }
+                } finally {
+                    wirelessConnecting.set(false)
                 }
-                RouteAuditLog.log("wireless connect target=${target.address} name=${runCatching { target.name }.getOrNull()}")
-                val transport = connector.connectBlocking(target)
-                // 握手期间 App 可能已经切回原版路线（或关掉 AAP 出口）。
-                // 此时不能把刚拿到的车机连接交给 AAP 会话，否则两条路线又会打架。
-                if (route() != AapConsts.ROUTE_AAP || !aapEnabled()) {
-                    Log.i(TAG, "路线在无线握手期间切换，丢弃 AAP 连接")
-                    RouteAuditLog.log("wireless transport discarded: route changed")
-                    runCatching { transport.close() }
-                    if (!hasUsbAccessory()) stopSelf()
-                    return@Thread
-                }
-                RouteAuditLog.log("wireless transport connected; starting AapEgress")
-                AapEgress.start(this, transport)
-            } catch (e: WirelessPermissionException) {
-                Log.w(TAG, "无线 AAP 缺少权限：${e.missing.joinToString()}")
-                RouteAuditLog.log("wireless connect permission failed: missing ${e.missing.joinToString()}")
-                if (route() == AapConsts.ROUTE_AAP && aapEnabled()) {
-                    RouteAuditLog.log("wireless permission failed; service stays foreground")
-                } else if (!hasUsbAccessory()) {
-                    stopSelf()
-                }
-            } catch (e: Throwable) {
-                Log.e(TAG, "无线 AAP 连接失败", e)
-                RouteAuditLog.log("wireless connect failed", e)
-                if (route() == AapConsts.ROUTE_AAP && aapEnabled()) {
-                    RouteAuditLog.log("wireless failed; service stays for next BT event")
-                } else if (!hasUsbAccessory()) {
-                    stopSelf()
-                }
-            }
-        }, "aap-wireless-connect").start()
+            }, "aap-wireless-connect").start()
+        } catch (t: Throwable) {
+            // Thread.start() 失败（极少见）时别把互斥位永久占住。
+            wirelessConnecting.set(false)
+            RouteAuditLog.log("wireless connect thread start failed", t)
+        }
+    }
+
+    /** 主线程排队下一次等车重试；重复调用会先清掉旧的，保持只有一个。 */
+    private fun scheduleWirelessWaitRetry() {
+        handler.removeCallbacks(wirelessWaitRetry)
+        handler.postDelayed(wirelessWaitRetry, 30_000L)
     }
 
     private fun hasUsbAccessory(): Boolean = runCatching {
@@ -243,6 +337,9 @@ class AapEgressService : Service() {
         )
     }.getOrDefault(true)
 
+    /** 自动连接开关关闭时，用户手动发起的那次会话仍允许连接。 */
+    private fun autoOrManual(): Boolean = aapEnabled() || manualSession
+
     private fun route(): String = route(this)
 
     /**
@@ -252,7 +349,7 @@ class AapEgressService : Service() {
     private fun onSessionClosed(reason: String) {
         // TCP 调试入口不受路线闸门限制（与 onStartCommand 的 ACTION_START_TCP 语义一致），
         // 否则在原版路线下调试会话一断就 stopSelf、永远无法重连（2026-11-22 实测复现）。
-        if (mode != Mode.TCP && (!aapEnabled() || route() != AapConsts.ROUTE_AAP)) {
+        if (mode != Mode.TCP && (!autoOrManual() || route() != AapConsts.ROUTE_AAP)) {
             Log.i(TAG, "AAP 出口已关闭或已切到原版路线，不重连（$reason）")
             stopSelf()
             return
@@ -302,7 +399,9 @@ class AapEgressService : Service() {
         RouteAuditLog.log("service onStartCommand action=${intent?.action} startId=$startId route=${route()} auto=${aapEnabled()}")
         when (intent?.action) {
             AapConsts.ACTION_STOP -> {
-                // 停止时不仅断已有 session，还要取消可能正在跑的 RFCOMM/WPP/Wi-Fi join。
+                // 停止时不仅断已有 session，还要取消可能正在跑的 RFCOMM/WPP/Wi-Fi join，
+                // 并清掉等车重试，避免刚停就又被 am 拉起来。
+                handler.removeCallbacks(wirelessWaitRetry)
                 runCatching { wirelessConnector?.abortInFlight() }
                 AapEgress.stop()
                 stopSelf()
@@ -315,11 +414,21 @@ class AapEgressService : Service() {
                 return START_NOT_STICKY
             }
             AapConsts.ACTION_START_WIRELESS -> {
+                // 这个 action 只来自蓝牙自启/root keeper，属于自动路径。
+                manualSession = false
                 if (route() != AapConsts.ROUTE_AAP) {
                     Log.i(TAG, "当前路线为原版，忽略无线 AAP 请求")
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                if (!aapEnabled()) {
+                    Log.i(TAG, "自动连接已关闭，忽略无线 AAP 请求")
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                // 蓝牙自启/keeper 直接发这个 action，不走 [start]；这里补一次编码回退复位，
+                // 否则上次会话回退到 H.264 后会一直固定，用户改编码也不生效。
+                AapEgress.resetCodecFallback()
                 registerWirelessStarter()
                 val connector = wirelessConnector
                     ?: WirelessConnector(this, wirelessLog).also { wirelessConnector = it }
@@ -334,6 +443,8 @@ class AapEgressService : Service() {
                 return START_STICKY
             }
             else -> {
+                // 「连接」按钮带 EXTRA_MANUAL：自动连接关闭时也要为本次会话连接。
+                manualSession = intent?.getBooleanExtra(AapConsts.EXTRA_MANUAL, false) == true
                 // USB 正常路径受路线闸门限制：原版路线由 gearhead 自己处理投影。
                 if (route() != AapConsts.ROUTE_AAP) {
                     Log.i(TAG, "当前路线为原版，忽略 USB 直连请求")
@@ -446,6 +557,7 @@ class AapEgressService : Service() {
 
     override fun onDestroy() {
         RouteAuditLog.log("service onDestroy")
+        markForegroundActive(false)
         AapEgress.onSessionClosed = null
         AapEgress.onSessionRunning = null
         runCatching { wirelessStarter?.unregister() }
@@ -464,7 +576,7 @@ class AapEgressService : Service() {
     private fun connect() {
         mode = Mode.USB
         if (AapEgress.isRunning) return
-        if (!aapEnabled()) {
+        if (!autoOrManual()) {
             Log.i(TAG, "AAP 出口已关闭，不自动连接 USB 车机")
             stopSelf()
             return
@@ -497,6 +609,14 @@ class AapEgressService : Service() {
             val transport = runCatching { AapUsbTransport(usbManager, accessory) }
                 .onFailure { Log.e(TAG, "打开 accessory 失败", it) }
                 .getOrNull() ?: run { stopSelf(); return }
+            // 打开 accessory 也可能是慢操作；期间切回原版就别再启动 AAP 会话。
+            if (route() != AapConsts.ROUTE_AAP || !aapEnabled()) {
+                Log.i(TAG, "路线在打开 USB accessory 期间切换，丢弃连接")
+                RouteAuditLog.log("usb transport discarded: route/auto changed")
+                runCatching { transport.close() }
+                stopSelf()
+                return
+            }
             AapEgress.start(this, transport)
         }.onFailure {
             Log.e(TAG, "USB 连接流程异常", it)

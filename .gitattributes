@@ -1,0 +1,3 @@
+# Root keeper scripts are written to /data/adb and executed by /system/bin/sh.
+# A CR from a Windows checkout makes them fail; keep shell assets LF.
+*.sh text eol=lf

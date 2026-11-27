@@ -6,6 +6,7 @@ import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * AAP 路线的 root 常驻守护。
@@ -22,12 +23,18 @@ import java.io.File
 object AapRootKeeper {
     private const val KEEPER_DIR = "/data/adb/aadisplay"
     private const val KEEPER_PATH = "$KEEPER_DIR/aap-keeper.sh"
-    private const val BOOT_PATH = "/data/adb/service.d/aadisplay-aap-keeper.sh"
+    private const val SERVICE_D = "/data/adb/service.d"
+    private const val BOOT_PATH = "$SERVICE_D/aadisplay-aap-keeper.sh"
     private const val PID_FILE = "/data/local/tmp/aadisplay-aap-keeper.pid"
+
+    /** root 操作串行化，避免 Application/路线开关/设置里的并发 sync 互相覆盖。 */
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "aad-root-keeper").apply { isDaemon = true }
+    }
 
     fun sync(context: Context) {
         val appContext = context.applicationContext
-        Thread({
+        executor.execute {
             runCatching {
                 RouteAuditLog.install(appContext)
                 val route = AapEgressService.route(appContext)
@@ -44,29 +51,25 @@ object AapRootKeeper {
             }.onFailure {
                 RouteAuditLog.log("root keeper sync failed", it)
             }
-        }, "aad-root-keeper-sync").start()
+        }
     }
 
     /** 用户主动停止 AAP 时只杀当前 keeper，不删 boot 脚本。 */
     fun stopNow(context: Context) {
         val appContext = context.applicationContext
-        Thread({
+        executor.execute {
             runCatching {
                 RouteAuditLog.install(appContext)
                 stop(removeBoot = false)
             }.onFailure { RouteAuditLog.log("root keeper stopNow failed", it) }
-        }, "aad-root-keeper-stop").start()
+        }
     }
 
     private fun start(context: Context) {
         val keeperLocal = File(context.filesDir, "aap-keeper.sh")
         val bootLocal = File(context.filesDir, "aap-keeper-boot.sh")
-        keeperLocal.writeText(
-            context.assets.open("aap-root-keeper.sh").bufferedReader().use { it.readText() }
-        )
-        bootLocal.writeText(
-            context.assets.open("aap-root-keeper-boot.sh").bufferedReader().use { it.readText() }
-        )
+        keeperLocal.writeText(readShellAsset(context, "aap-root-keeper.sh"))
+        bootLocal.writeText(readShellAsset(context, "aap-root-keeper-boot.sh"))
 
         val shell = Shell.getShell()
         if (!shell.isRoot) {
@@ -74,13 +77,22 @@ object AapRootKeeper {
             return
         }
         val result = shell.newJob()
-            .add("mkdir -p $KEEPER_DIR /data/adb/service.d")
-            .add("cp '${keeperLocal.absolutePath}' $KEEPER_PATH")
-            .add("cp '${bootLocal.absolutePath}' $BOOT_PATH")
-            .add("chmod 700 $KEEPER_PATH $BOOT_PATH")
+            .add("mkdir -p $KEEPER_DIR")
+            // 原子替换：正在运行的旧 keeper 读的是旧 inode，不会被写到一半的脚本影响。
+            .add("cp '${keeperLocal.absolutePath}' $KEEPER_PATH.new && mv -f $KEEPER_PATH.new $KEEPER_PATH")
+            .add("chmod 700 $KEEPER_PATH")
             .add(
+                "if [ -d $SERVICE_D ]; then " +
+                    "cp '${bootLocal.absolutePath}' $BOOT_PATH.new && mv -f $BOOT_PATH.new $BOOT_PATH && " +
+                    "chmod 700 $BOOT_PATH && echo boot=service.d; " +
+                    "else echo boot=service.d-missing; fi"
+            )
+            .add(
+                // 只认 cmdline 的第二个字段（脚本绝对路径）：既避免 pid 复用误杀，
+                // 也避免 root shell 自己的命令串里含 aap-keeper.sh 时自杀。
                 "if [ -f $PID_FILE ]; then OLD=\$(cat $PID_FILE); " +
-                    "if tr '\\0' ' ' < /proc/\$OLD/cmdline 2>/dev/null | grep -q aap-keeper.sh; " +
+                    "if [ -n \"\$OLD\" ] && " +
+                    "[ \"\$(tr '\\0' '\\n' < /proc/\$OLD/cmdline 2>/dev/null | sed -n '2p')\" = '$KEEPER_PATH' ]; " +
                     "then kill \$OLD 2>/dev/null; fi; fi"
             )
             .add(
@@ -96,6 +108,11 @@ object AapRootKeeper {
         )
     }
 
+    /** 资产脚本必须是 LF；即使是 core.autocrlf=true 的 Windows checkout 也不能带 CR。 */
+    private fun readShellAsset(context: Context, name: String): String =
+        context.assets.open(name).bufferedReader().use { it.readText() }
+            .replace("\r\n", "\n")
+
     private fun stop(removeBoot: Boolean) {
         val shell = Shell.getShell()
         if (!shell.isRoot) {
@@ -104,7 +121,8 @@ object AapRootKeeper {
         }
         val job = shell.newJob().add(
             "if [ -f $PID_FILE ]; then OLD=\$(cat $PID_FILE); " +
-                "if tr '\\0' ' ' < /proc/\$OLD/cmdline 2>/dev/null | grep -q aap-keeper.sh; " +
+                "if [ -n \"\$OLD\" ] && " +
+                "[ \"\$(tr '\\0' '\\n' < /proc/\$OLD/cmdline 2>/dev/null | sed -n '2p')\" = '$KEEPER_PATH' ]; " +
                 "then kill \$OLD 2>/dev/null; fi; rm -f $PID_FILE; fi"
         )
         if (removeBoot) job.add("rm -f $BOOT_PATH")

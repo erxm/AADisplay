@@ -32,7 +32,7 @@ class AapUsbAttachActivity : Activity() {
             if (intent.action != ACTION_USB_PERMISSION) return
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             Log.i(TAG, "accessory 授权结果：granted=$granted")
-            if (granted) AapEgressService.start(this@AapUsbAttachActivity)
+            if (granted) AapEgressService.start(this@AapUsbAttachActivity, manual = true)
             finish()
         }
     }
@@ -85,7 +85,7 @@ class AapUsbAttachActivity : Activity() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         if (manager.hasPermission(acc)) {
-            AapEgressService.start(this)
+            AapEgressService.start(this, manual = true)
             finish()
             return
         }

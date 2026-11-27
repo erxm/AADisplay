@@ -29,7 +29,10 @@ class RouteAuditReceiver : BroadcastReceiver() {
                 return
             }
         }
-        val line = intent.getStringExtra(AABroadcastConst.EXTRA_AUDIT_LINE) ?: return
+        val line = intent.getStringExtra(AABroadcastConst.EXTRA_AUDIT_LINE)
+            ?.take(2_048)
+            ?.takeIf { it.isNotBlank() }
+            ?: return
         RouteAuditLog.install(context)
         RouteAuditLog.log("<hook> $line")
     }

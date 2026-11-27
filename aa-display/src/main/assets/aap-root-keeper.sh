@@ -9,10 +9,14 @@ PIDFILE=/data/local/tmp/aadisplay-aap-keeper.pid
 SERVICE=$PKG/.aap.AapEgressService
 ACTION=$PKG.local.aap.action.START_WIRELESS
 
+SELF=/data/adb/aadisplay/aap-keeper.sh
+
 # Only one keeper, and never kill a reused pid from an unrelated process.
+# Match the exact script path in cmdline's second field; `$$` guards self-kill.
 if [ -f "$PIDFILE" ]; then
   OLD=$(cat "$PIDFILE" 2>/dev/null)
-  if [ -n "$OLD" ] && tr '\0' ' ' < /proc/$OLD/cmdline 2>/dev/null | grep -q 'aap-keeper.sh'; then
+  if [ -n "$OLD" ] && [ "$OLD" != "$$" ] && \
+     [ "$(tr '\0' '\n' < /proc/$OLD/cmdline 2>/dev/null | sed -n '2p')" = "$SELF" ]; then
     kill "$OLD" 2>/dev/null
   fi
 fi
@@ -27,8 +31,24 @@ LOG() {
 LOG "keeper start pid=$$"
 
 while true; do
+  # Another keeper (app restart / new deployment) replaced the pid file:
+  # let the newest one own the loop instead of two keepers racing.
+  CUR=$(cat "$PIDFILE" 2>/dev/null)
+  if [ "$CUR" != "$$" ]; then
+    exit 0
+  fi
+
   # At boot before first unlock, /data/data is not readable yet: wait.
+  # If pm answers and the package is gone, the app was uninstalled: clean up the
+  # root artifacts instead of leaving a keeper (and boot script) behind forever.
   if [ ! -r "$PREF" ]; then
+    if pm list packages >/dev/null 2>&1; then
+      if ! pm list packages 2>/dev/null | grep -q "package:$PKG$"; then
+        LOG "package missing; removing keeper"
+        rm -f /data/adb/service.d/aadisplay-aap-keeper.sh "$SELF" "$PIDFILE"
+        exit 0
+      fi
+    fi
     sleep 30
     continue
   fi

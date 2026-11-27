@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.24#18.1-e9 (2026-11-27)
+
+### Fixed / Changed（静态鲁棒性检查）
+- **AAP 无线连接互斥与重试**：蓝牙 ACL 广播、服务启动、等待重试可能同时触发；
+  用 `AtomicBoolean` 保证同一时刻只有一次 RFCOMM/WPP/热点握手。服务等待车机时
+  每 30s 重新扫描已连接车机，解决“车机先连上、AAP 服务后启动”错过 ACL 边沿后
+  只等下一次广播的问题。
+- **路线切换窗口**：原版投屏热切 AAP 的 1.5s grace 现在也覆盖 root keeper 的部署，
+  避免 keeper 在 WSEM 还没释放车机时抢先拉起 AAP 服务。
+- **手动连接不被自动开关挡住**：主界面「连接」和 USB accessory 授权回调按
+  `EXTRA_MANUAL` 手动会话发起；「自动连接」关闭时仍可为本次会话连接，重连也按
+  手动会话处理。权限授权完成后补发的连接同样走手动会话；权限被拒时不再起服务空转。
+- **UI 可停止等待状态**：`AapEgressService.isForegroundActive` 暴露服务存活状态；
+  等待车机时状态显示「等待车机」，停止按钮可用（以前只有会话建立后才可用）。
+- **路线门禁读不到远端配置时**：`RouteGate` 回退本进程最后一次成功读到的路线，
+  避免 gearhead 刚启动、远端配置尚未就绪的窗口里 WSEM 硬门禁退回原版。
+  路线切换广播会同步缓存（`RouteGate.remember`）。
+- **握手前后路线复核**：无线找到车机后、RFCOMM 之前以及 USB accessory 打开之后
+  都再检查一次 `route/auto`；切回原版立即丢弃，不再和 AA 抢车机。
+- **权限**：无线权限集合在 Android 16+ 纳入 `ACCESS_LOCAL_NETWORK`（缺失会让到
+  车机热点的 TCP 静默失败）。
+- **hook 审计广播节流**：App 已死时每条广播都会产生
+  `Unable to launch app ... for broadcast`；现在文件仍逐条写，广播最多 2s 一条；
+  配置开关读取缓存 1s，减少 Binder。
+- **审计接收器**：单行上限 2048 字符，空行直接丢弃，避免被刷爆日志文件。
+- **服务启动异常**：`startForegroundService` 失败退 `startService` 也失败时不再把
+  异常抛到 UI 线程；`startAsForeground` 失败会在 `onCreate` 记录并收尾，
+  keeper 下一轮再试。
+- **root keeper**：
+  - root 操作放入单线程 executor，Application/路线开关/设置页并发 sync 不会互相覆盖。
+  - 脚本原子替换（`.new` + `mv`），不再写到正在运行的旧脚本。
+  - 只在 `/data/adb/service.d` 存在时写开机脚本；不存在时在审计日志记录。
+  - PID 回收只用 cmdline 第二字段精确匹配脚本绝对路径，避免 pid 复用误杀或
+    root shell 命令串含脚本名时自杀；keeper 自身用 pid 文件所有权判断是否退出。
+  - App 卸载后 keeper 检测到包名消失会删除 `/data/adb` 下的 keeper/开机脚本/pid；
+    开机脚本发现 keeper 缺失也会自删。
+  - 资产脚本读取时把 CRLF 归一为 LF；新增 `.gitattributes` 强制 `*.sh` 用 LF。
+- 版本号：
+  - `versionName`: `0.24#18.1-e9`
+  - `versionCode`: `3023`
+
+> 本轮为静态检查与构建验证；真实车机无线 AAP 连接尚未实机复测。
+
 ## v0.24#18.1-e8 (2026-11-27)
 
 ### Added

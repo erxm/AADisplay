@@ -3,6 +3,7 @@ package io.github.nitsuya.aa.display.xposed
 import android.content.Context
 import android.content.Intent
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.util.AABroadcastConst
@@ -39,6 +40,21 @@ object HookAuditLog {
     private val lock = Any()
     private val format = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
 
+    /** 配置是 Binder 实时值；每条日志都读一次太浪费，缓存 1s。 */
+    @Volatile
+    private var enabledCached = true
+    @Volatile
+    private var enabledCachedAt = 0L
+
+    /**
+     * 广播节流。App 进程已死时，HyperOS 会对每次广播打一条
+     * `Unable to launch app ... for broadcast`；钩子进程启动时锚点日志是一串，
+     * 逐条广播会把系统日志刷满并反复尝试唤醒 App。文件仍然逐条写，只限制广播频率。
+     */
+    private const val BROADCAST_MIN_INTERVAL_MS = 2_000L
+    @Volatile
+    private var lastBroadcastAt = 0L
+
     @Synchronized
     fun install(context: Context, process: String) {
         this.context = context.applicationContext
@@ -57,9 +73,16 @@ object HookAuditLog {
         log("hook process start pid=${Process.myPid()}")
     }
 
-    private fun isEnabled(): Boolean = runCatching {
-        AADisplayConfig.RouteAudit.get(HookPreferences.get())
-    }.getOrDefault(true)
+    private fun isEnabled(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - enabledCachedAt < 1_000L) return enabledCached
+        val value = runCatching {
+            AADisplayConfig.RouteAudit.get(HookPreferences.get())
+        }.getOrDefault(true)
+        enabledCached = value
+        enabledCachedAt = now
+        return value
+    }
 
     fun log(message: String) {
         if (!isEnabled()) return
@@ -68,16 +91,21 @@ object HookAuditLog {
         }
         Log.i(TAG, line)
         // 同时发给模块 App，App 内的日志查看器才能看到钩子事件；
-        // 原始文件仍保留，远程 adb 掉线时可 adb pull。
-        context?.let { ctx ->
-            runCatching {
-                ctx.sendBroadcast(
-                    Intent(AABroadcastConst.ACTION_AUDIT).apply {
-                        setPackage(BuildConfig.APPLICATION_ID)
-                        putExtra(AABroadcastConst.EXTRA_AUDIT_LINE, line)
-                    }
-                )
-            }.onFailure { Log.w(TAG, "audit broadcast failed", it) }
+        // 原始文件仍保留，远程 adb 掉线时可 adb pull。App 已死时系统无法冷启动，
+        // 逐条广播只会刷 `Unable to launch`，所以这里做 2s 节流（文件仍逐条写）。
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBroadcastAt >= BROADCAST_MIN_INTERVAL_MS) {
+            lastBroadcastAt = now
+            context?.let { ctx ->
+                runCatching {
+                    ctx.sendBroadcast(
+                        Intent(AABroadcastConst.ACTION_AUDIT).apply {
+                            setPackage(BuildConfig.APPLICATION_ID)
+                            putExtra(AABroadcastConst.EXTRA_AUDIT_LINE, line)
+                        }
+                    )
+                }.onFailure { Log.w(TAG, "audit broadcast failed", it) }
+            }
         }
         val target = file ?: return
         synchronized(lock) {

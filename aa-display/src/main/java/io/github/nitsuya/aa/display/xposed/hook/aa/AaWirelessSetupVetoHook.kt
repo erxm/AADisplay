@@ -177,6 +177,9 @@ object AaWirelessSetupVetoHook : AaHook() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     if (intent?.action != AABroadcastConst.ACTION_ROUTE_CHANGED) return
                     val route = intent.getStringExtra(AABroadcastConst.EXTRA_ROUTE)
+                    // 先同步门禁缓存：广播和远端配置镜像可能不同步，别让接下来的
+                    // WSEM 调用读到旧路线。legacy 也要记，切回原版后门禁必须立刻放行。
+                    RouteGate.remember(route)
                     HookAuditLog.log("route broadcast received: $route")
                     if (route != AapConsts.ROUTE_AAP) return
                     stopActiveManager()

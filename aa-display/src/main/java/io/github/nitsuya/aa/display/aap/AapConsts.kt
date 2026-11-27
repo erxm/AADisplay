@@ -32,6 +32,8 @@ object AapConsts {
     /** 无线 AAP：蓝牙发现车机后自动连接（或在设置里手动触发）。 */
     const val ACTION_START_WIRELESS = "io.github.nitsuya.aa.display.local.aap.action.START_WIRELESS"
     const val EXTRA_TCP_PORT = "aap_tcp_port"
+    /** 手动连接：用户点「连接」时即使「自动连接」开关关闭，也要为本次会话连接。 */
+    const val EXTRA_MANUAL = "aap_manual_connect"
     const val DEFAULT_TCP_PORT = 5278
 
     /** 车机给的视频配置里没有 800x480 时的兜底尺寸。 */

@@ -154,6 +154,11 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                 "receiver[$source] start AAP service ok=${result.isSuccess} err=${result.exceptionOrNull()}"
             )
             result.onFailure { Log.w(TAG, "start AAP foreground service failed", it) }
+            if (result.isSuccess) {
+                // 新一次车机连接意味着 auto-connect 是用户当前意图；同步部署 keeper，
+                // 万一服务随后被杀，不用等下一次 ACL 或重启。
+                AapRootKeeper.sync(context)
+            }
         }
     }
 }
