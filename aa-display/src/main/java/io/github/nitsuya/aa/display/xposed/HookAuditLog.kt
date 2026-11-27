@@ -1,8 +1,12 @@
 package io.github.nitsuya.aa.display.xposed
 
 import android.content.Context
+import android.content.Intent
 import android.os.Process
 import android.util.Log
+import io.github.nitsuya.aa.display.BuildConfig
+import io.github.nitsuya.aa.display.util.AABroadcastConst
+import io.github.nitsuya.aa.display.util.AADisplayConfig
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -29,15 +33,19 @@ object HookAuditLog {
     @Volatile
     private var processName: String = ""
 
+    @Volatile
+    private var context: Context? = null
+
     private val lock = Any()
     private val format = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
 
     @Synchronized
     fun install(context: Context, process: String) {
+        this.context = context.applicationContext
         if (file != null) return
         processName = process
         val dir = context.getExternalFilesDir(null) ?: run {
-            Log.w(TAG, "no external files dir for $process; audit disabled")
+            Log.w(TAG, "no external files dir for $process; audit file disabled")
             return
         }
         val safeProcess = process.replace(':', '_').replace('/', '_')
@@ -49,11 +57,28 @@ object HookAuditLog {
         log("hook process start pid=${Process.myPid()}")
     }
 
+    private fun isEnabled(): Boolean = runCatching {
+        AADisplayConfig.RouteAudit.get(HookPreferences.get())
+    }.getOrDefault(true)
+
     fun log(message: String) {
+        if (!isEnabled()) return
         val line = synchronized(lock) {
             "${format.format(Date())} [$processName pid ${Process.myPid()}] $message"
         }
         Log.i(TAG, line)
+        // 同时发给模块 App，App 内的日志查看器才能看到钩子事件；
+        // 原始文件仍保留，远程 adb 掉线时可 adb pull。
+        context?.let { ctx ->
+            runCatching {
+                ctx.sendBroadcast(
+                    Intent(AABroadcastConst.ACTION_AUDIT).apply {
+                        setPackage(BuildConfig.APPLICATION_ID)
+                        putExtra(AABroadcastConst.EXTRA_AUDIT_LINE, line)
+                    }
+                )
+            }.onFailure { Log.w(TAG, "audit broadcast failed", it) }
+        }
         val target = file ?: return
         synchronized(lock) {
             runCatching { target.appendText(line + "\n") }

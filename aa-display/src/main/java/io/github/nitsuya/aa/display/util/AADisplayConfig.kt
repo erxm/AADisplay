@@ -77,6 +77,9 @@ sealed class AADisplayConfig<T>(val key: String) {
     // 车机配置按“不超过该值的最大分辨率”挑选。
     object AapMaxResolution: StringConfig("AapMaxResolution", "auto")
 
+    // 设备内路线审计日志（App 与 gearhead 钩子共用）。默认开，便于排查 AAP 自启/连接。
+    object RouteAudit: BooleanConfig("RouteAudit", true)
+
 
     abstract class StringConfig(key: String, private val defValue: String? = null): AADisplayConfig<String?>(key){
         override fun get(config: SharedPreferences?): String? = config?.getString(key, defValue)?.trim()?.let {

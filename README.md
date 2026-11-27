@@ -41,11 +41,18 @@ AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://githu
 
 ### 设备内审计（e6+）
 
-车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。e6 起关键步骤写到设备内：
+车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。e6 起关键步骤写到设备内，
+e7 起可在 App 内直接查看：
+
+- 设置 →「诊断日志」→ **记录路线日志**（默认开）
+- 设置 →「诊断日志」→ **查看日志**（刷新 / 复制 / 清空）
+
+文件：
 
 - App：`/sdcard/Android/data/io.github.nitsuya.aa.display/files/route-audit.log`
-  （蓝牙 receiver 投递来源、UUID、服务启动结果、RFCOMM/WPP/热点每一步）
-- gearhead 钩子：
+  （蓝牙 receiver 投递来源、UUID、服务启动结果、RFCOMM/WPP/热点每一步；
+  gearhead 钩子事件也会通过广播同步进这份文件）
+- gearhead 钩子原始文件：
   `/sdcard/Android/data/com.google.android.projection.gearhead/files/aadisplay-route-audit-<process>.log`
   （WSEM anchor、veto、停止旧会话）
 

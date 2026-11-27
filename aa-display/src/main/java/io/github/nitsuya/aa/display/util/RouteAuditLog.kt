@@ -1,6 +1,7 @@
 package io.github.nitsuya.aa.display.util
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Process
 import android.util.Log
 import io.github.nitsuya.aa.display.BuildConfig
@@ -27,13 +28,20 @@ object RouteAuditLog {
     @Volatile
     private var file: File? = null
 
+    @Volatile
+    private var prefs: SharedPreferences? = null
+
     private val lock = Any()
     private val format = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
 
     @Synchronized
     fun install(context: Context, source: String = "app") {
+        val appContext = context.applicationContext
+        if (prefs == null) {
+            prefs = SharedPreferencesAccess.openForHooks(appContext, AADisplayConfig.ConfigName)
+        }
         if (file != null) return
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        val dir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
         val target = File(dir, FILE_NAME)
         if (target.exists() && target.length() > MAX_BYTES) {
             runCatching { target.renameTo(File(dir, "$FILE_NAME.old")) }
@@ -42,7 +50,23 @@ object RouteAuditLog {
         log("----- $source process start pid=${Process.myPid()} version=${BuildConfig.VERSION_NAME} -----")
     }
 
+    /** 设置里的「记录路线日志」开关；默认开。 */
+    fun isEnabled(): Boolean = runCatching {
+        AADisplayConfig.RouteAudit.get(prefs)
+    }.getOrDefault(true)
+
+    fun filePath(): String? = file?.absolutePath
+
+    fun readLog(): String = file?.let { target ->
+        runCatching { if (target.exists()) target.readText() else "" }.getOrDefault("")
+    } ?: ""
+
+    fun clear(): Boolean = file?.let { target ->
+        runCatching { target.writeText("") }.isSuccess
+    } ?: false
+
     fun log(message: String) {
+        if (!isEnabled()) return
         val line = synchronized(lock) {
             "${format.format(Date())} [pid ${Process.myPid()}] $message"
         }

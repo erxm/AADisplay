@@ -110,6 +110,10 @@
             android:exported="false"
             android:label="@string/more_settings_title"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".ui.setting.RouteAuditActivity"
+            android:exported="false"
+            android:label="@string/route_audit_title" />
         <service
             android:name=".service.AaActivityService"
             android:enabled="true"
@@ -156,6 +160,14 @@
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
                 <action android:name="android.bluetooth.device.action.UUID" />
+            </intent-filter>
+        </receiver>
+        <!-- gearhead 钩子 → App 审计行（onReceive 里校验发送方 UID） -->
+        <receiver
+            android:name=".util.RouteAuditReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="aa.display.action.ROUTE_AUDIT" />
             </intent-filter>
         </receiver>
         <activity

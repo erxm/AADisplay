@@ -138,6 +138,28 @@
 
     </PreferenceCategory>
 
+    <!-- ============ 诊断日志 ============ -->
+    <PreferenceCategory
+        app:key="CategoryDiagnostics"
+        app:title="@string/pref_category_diagnostics"
+        app:iconSpaceReserved="false">
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="RouteAudit"
+            app:defaultValue="true"
+            app:title="@string/pref_route_audit_title"
+            app:summary="@string/pref_route_audit_summary"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            app:key="ViewRouteAudit"
+            app:persistent="false"
+            app:title="@string/pref_view_route_audit_title"
+            app:summary="@string/pref_view_route_audit_summary"
+            app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
     <!-- ============ Android Auto 属性覆盖 ============ -->
     <PreferenceCategory
         app:key="CategoryAndroidAuto"

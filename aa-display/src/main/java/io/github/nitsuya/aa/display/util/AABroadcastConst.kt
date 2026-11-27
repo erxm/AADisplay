@@ -21,5 +21,13 @@ interface AABroadcastConst {
         val ACTION_ROUTE_CHANGED = "aa.display.action.ROUTE_CHANGED"
         val EXTRA_ROUTE = "aa.display.extra.ROUTE"
         val PERMISSION_ROUTE_CONTROL = "io.github.nitsuya.aa.display.permission.ROUTE_CONTROL"
+
+        /**
+         * gearhead 钩子 → 模块 App：把设备内审计行同步到 App 的 route-audit.log，
+         * 让 App 内的日志查看器能看到 WSEM veto / stop 等钩子事件。
+         * 接收器校验发送方 UID（gearhead 或 system）。
+         */
+        val ACTION_AUDIT = "aa.display.action.ROUTE_AUDIT"
+        val EXTRA_AUDIT_LINE = "aa.display.extra.AUDIT_LINE"
     }
 }

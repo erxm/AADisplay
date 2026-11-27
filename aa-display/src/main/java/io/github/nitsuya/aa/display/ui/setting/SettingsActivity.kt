@@ -71,6 +71,12 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 )
                 true
             }
+            findPreference<Preference>("ViewRouteAudit")?.setOnPreferenceClickListener {
+                startActivity(
+                    android.content.Intent(requireContext(), RouteAuditActivity::class.java)
+                )
+                true
+            }
         }
 
         /**
