@@ -745,6 +745,13 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
                                     profile.densityDpi
                                 ).also { w ->
                                     synchronized(mAllDisplayWindows) { mAllDisplayWindows.add(w) }
+                                    // 首次 onDisplayChanged 可能早于 DisplayWindow 创建：此时
+                                    // mDisplayWindow 还是 null，事件被丢掉；而 showController()
+                                    // 只在 onResume() 里调用。显式 onResume 一次，否则 DHU 里
+                                    // 投屏正常，手机端悬浮球/悬浮窗却永远不出现。
+                                    safeMainScope.launch {
+                                        w.onResume(profile.width, profile.height)
+                                    }
                                 }
                             } catch (t: Throwable) {
                                 // 投屏画面本身由 VirtualDisplay 承载，悬浮窗建失败也不该拖垮系统。
