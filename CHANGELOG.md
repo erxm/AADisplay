@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.24#18.1-e6 (2026-11-27)
+
+### Added
+- **设备内审计日志**，不依赖远程 adb / logcat 轮转：
+  - App 侧：`/sdcard/Android/data/io.github.nitsuya.aa.display/files/route-audit.log`
+    记录蓝牙 receiver 投递来源、路线/自动连接/权限、设备 UUID、SDP 查询、
+    AAP 服务启动结果、无线连接每一步。
+  - gearhead 钩子侧：
+    `/sdcard/Android/data/com.google.android.projection.gearhead/files/aadisplay-route-audit-<process>.log`
+    记录 WSEM anchor、veto（返回值 0）、路线广播、停止旧会话结果。
+- App 进程内注册动态蓝牙接收器：manifest 投递被 OEM 拦截时的诊断/兜底，
+  并与 manifest receiver 做 2 秒去重。
+- App 进程每次启动时记录 pid/版本，便于对齐时间线。
+
+### Changed
+- 版本号：
+  - `versionName`: `0.24#18.1-e6`
+  - `versionCode`: `3020`
+
+### Fixed
+- 切到 AAP 时对已经自然结束的旧 WSEM 调 stop 不再打印 `E` + 堆栈，
+  只在审计日志/meta 日志记录 `already stopped`。
+
 ## v0.24#18.1-e5 (2026-11-27)
 
 ### Added

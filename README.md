@@ -39,6 +39,18 @@ AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://githu
 在 AAP 路线下，虚拟屏由模块 App 创建（Route B），system_server 仅负责任务托管、
 输入注入、镜像与手机端悬浮窗；原版路线的建屏 / 销毁路径保持不变。
 
+### 设备内审计（e6+）
+
+车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。e6 起关键步骤写到设备内：
+
+- App：`/sdcard/Android/data/io.github.nitsuya.aa.display/files/route-audit.log`
+  （蓝牙 receiver 投递来源、UUID、服务启动结果、RFCOMM/WPP/热点每一步）
+- gearhead 钩子：
+  `/sdcard/Android/data/com.google.android.projection.gearhead/files/aadisplay-route-audit-<process>.log`
+  （WSEM anchor、veto、停止旧会话）
+
+下车后 USB 连上直接 `adb pull` 即可，不需要远程 adb 一直在线。
+
 ### AAP 画面与证书
 
 高级设置 →「投屏显示」中与原版参数放在一起：
