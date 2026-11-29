@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceControl
+import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.model.RecentTask
 import io.github.nitsuya.template.bases.runIO
 import java.lang.reflect.InvocationHandler
@@ -23,8 +24,12 @@ object CoreManager : ICoreManager, DeathRecipient {
         override fun invoke(proxy: Any?, method: Method, args: Array<out Any?>?): Any? {
             return try {
                 val result = method.invoke(obj, *args.orEmpty())
-                // touch 是每帧调用的热路径，逐条日志会造成 log storm 并拖慢输入。
-                if (method.name != "touch") {
+                // touch / pullAapAudio 是每帧/8ms 调用的热路径，逐条日志会造成 log storm。
+                // 方法名日志只在 debug 构建打开。
+                if (BuildConfig.DEBUG &&
+                    method.name != "touch" &&
+                    method.name != "pullAapAudio"
+                ) {
                     Log.i(TAG, "Call service method ${method.name}")
                 }
                 result

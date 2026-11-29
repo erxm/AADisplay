@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- AAP 媒体音频（MEDIA）：system_server `REMOTE_SUBMIX` 采集手机播放混音，App 通过 AIDL 拉取后按 20 ms PCM 包发给车机；GUIDANCE / 麦克风 / 手机静音未包含。
+
+### Changed
+- 路线审计日志默认关闭，排查时在「诊断日志」打开；`touch` / `pullAapAudio` 等 Binder 热路径不再逐条打印方法名。
+- README 与代码注释更新为当前 system_server 建 AAP 虚拟屏的路径（不再称 Route B）。
+
 ## v0.24#18.1-e5 (2026-11-29)
 
 第一个把「投屏路线仲裁 + AAP 直连」作为正式版本发布的 e5 大版本。完整发布说明见

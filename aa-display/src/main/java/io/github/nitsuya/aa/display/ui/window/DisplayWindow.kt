@@ -800,7 +800,7 @@ class DisplayWindow(
         log(TAG, "onDestroyPromptly: win=${System.identityHashCode(this)} already=$mDestroyed")
         // 即使已经进入销毁倒计时（mDestroyed=true），也必须取消那个倒计时：
         // 旧会话的窗口倒计时到点会回调 onDestroySucceed -> teardownDisplayNow()，
-        // 把之后建立的新会话（尤其是 AAP Route B 的新虚拟屏）一起拆掉。
+        // 把之后建立的新会话（尤其是 AAP 新建的虚拟屏）一起拆掉。
         mDestroyJob?.cancelAndJoin()
         mDestroyJob = null
         if (mDestroyed) {

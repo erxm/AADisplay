@@ -21,7 +21,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /**
- * 路线 A 实验：虚拟屏的 surface 不直接交给硬件编码器，而是先落进本进程的
+ * AAP 视频：system_server 建的虚拟屏 surface 不直接交给硬件编码器，而是先落进本进程的
  * [SurfaceTexture]（一个 GL 消费者），再由 GL 把它画进编码器输入面。
  *
  * 目的：原方案（AA 版）里虚拟屏的消费者是 gearhead 车机 UI 里的 TextureView

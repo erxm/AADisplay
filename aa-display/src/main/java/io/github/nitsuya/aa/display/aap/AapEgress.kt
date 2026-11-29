@@ -46,8 +46,8 @@ import net.prototux.aare.aap.channels.VideoChannel
 /**
  * AAP 出口的编排层：一条连接 = 一个 [AapSession]。
  *
- * 内容生产者仍然是本模块原有的那套：system_server 里建虚拟屏（[CoreApi.onCreateDisplay]），
- * 只是把虚拟屏的 surface 换成了编码器的输入面，于是“虚拟屏画的内容”直接变成 H.264 帧，
+ * 内容生产者仍然是本模块原有的那套：system_server 里建虚拟屏（[CoreApi.onCreateAapDisplay]），
+ * App 只提供 GL 消费者的 surface，再画进编码器，于是“虚拟屏画的内容”变成 H.264 帧，
  * 由 AARE 的 [VideoChannel] 说给车机。这样 AAP 只替换出口，不替换内容来源。
  */
 object AapEgress {
@@ -89,12 +89,8 @@ object AapEgress {
     @Volatile
     private var encoder: AapVideoEncoder? = null
 
-    /** 路线 B：虚拟屏输出先落进本进程 GL 消费者，再画进编码器。 */
+    /** AAP 视频先落进本进程 GL 消费者，再画进编码器。 */
     private var glConsumer: AapGlVideoConsumer? = null
-
-    /** 路线 B：App 自建的虚拟屏（`aad_exp_ext_vd`，默认启用），释放也归本进程。 */
-    @Volatile
-    private var appVirtualDisplay: android.hardware.display.VirtualDisplay? = null
 
     @Volatile
     private var transport: Transport? = null
@@ -194,7 +190,8 @@ object AapEgress {
 
     /**
      * 投屏期间持 SCREEN_BRIGHT_WAKE_LOCK（与原版模块 interactiveMonitor 非 MIUI 分支同款）：
-     * 手机不因超时息屏 → keyguard 不触发 → App 自建虚拟屏不会被 keyguard sleep token 睡掉。
+     * 手机不因超时息屏 → keyguard 不触发 → system_server 建的 AAP 虚拟屏不会被 keyguard
+     * sleep token 睡掉。
      *
      * 背景（2026-11-21）：锁屏后车机画面变成锁屏时钟。已试过 `setShouldShowWithInsecureKeyguard(true)`
      * （display 11 上一次生效、display 2/12 上不生效，疑似 HyperOS 对非 trusted 屏不看这个标记）
@@ -968,15 +965,14 @@ object AapEgress {
         val channel = videoChannel ?: return
         lastVideoConfig = config
         keepScreenAwake()
-        // 路线 B：虚拟屏由本进程创建（system_server 只做任务托管/输入/镜像）。
-        attachAppOwnedDisplay(width, height, dpi, fps, bitrate, channel)
+        attachAapDisplay(width, height, dpi, fps, bitrate, channel)
     }
 
     /**
      * displayId 就绪后的公共处理。
      *
      * AAP 通道复用 system_server 的 DisplayWindow 作手机端悬浮窗（沿用原版）；
-     * 这里只记录日志，窗口/任务由 system_server 的 onExternalDisplayAttached 负责。
+     * 这里只记录日志，窗口/任务由 system_server 的 onCreateAapDisplay 建屏路径负责。
      */
     private fun handleDisplayReady(displayId: Int, create: Boolean, width: Int, height: Int, dpi: Int) {
         Log.i(
@@ -1003,10 +999,10 @@ object AapEgress {
     }
 
     /**
-     * 路线 B：本进程 createVirtualDisplay（flags PUBLIC|OWN_CONTENT_ONLY，GlVdTest 实测组合），
-     * 输出面接 GL 消费者 → 编码器，再把 displayId 交给 system_server 做任务托管/输入注入/镜像。
+     * AAP 视频：system_server 建 VirtualDisplay（保留 ALWAYS_UNLOCKED），App 只提供
+     * GL 消费者的 surface；任务托管 / 输入注入 / 镜像 / 手机端悬浮窗仍由 system_server 负责。
      */
-    private fun attachAppOwnedDisplay(
+    private fun attachAapDisplay(
         width: Int,
         height: Int,
         dpi: Int,
@@ -1014,15 +1010,15 @@ object AapEgress {
         bitrate: Int,
         channel: VideoChannel,
     ) {
-        Log.i(TAG, "路线 B：虚拟屏由本进程创建（aad_exp_ext_vd≠0），system_server 只做任务托管/输入/镜像")
+        Log.i(TAG, "AAP 视频：system_server 建虚拟屏，App 提供 GL surface")
         val ctx = appContext
         if (ctx == null) {
-            Log.e(TAG, "attachAppOwnedDisplay: appContext 为空，跳过")
+            Log.e(TAG, "attachAapDisplay: appContext 为空，跳过")
             return
         }
         // [A1] 入口守卫：调用方 startVideo 已检查，这里再核一次（建屏要数秒）。
         if (session == null) {
-            Log.w(TAG, "AAP 会话已不存在，跳过自建虚拟屏")
+            Log.w(TAG, "AAP 会话已不存在，跳过建屏")
             return
         }
         val enc = AapVideoEncoder(
@@ -1067,10 +1063,10 @@ object AapEgress {
             encoder = null
             return
         }
-        // 路线 A：由 system_server 建 VirtualDisplay（保留 ALWAYS_UNLOCKED）。
+        // 由 system_server 建 VirtualDisplay（保留 ALWAYS_UNLOCKED）。
         // App uid 自建 VD 无法脱离默认 display group，手机 Dozing 时会跟默认屏一起休眠；
         // 这里只把 GL 消费者的 surface 交给 system_server，任务托管/输入/镜像仍由它负责。
-        Log.i(TAG, "路线 A：system_server 建 AAP 虚拟屏，App 提供 GL surface")
+        Log.i(TAG, "system_server 建 AAP 虚拟屏，App 提供 GL surface")
         CoreApi.onCreateAapDisplay(width, height, dpi, glSurface, object : IVirtualDisplayCreatedListener.Stub() {
             override fun onAvailableDisplay(displayId: Int, create: Boolean) {
                 handleDisplayReady(displayId, create, width, height, dpi)
@@ -1102,11 +1098,6 @@ object AapEgress {
         // SurfaceFlinger 合成线程会一直等帧，把整机拖死。
         releaseScreenAwake()
         runCatching { CoreApi.onDestroyDisplay() }
-        // 路线 B：先摘本进程虚拟屏的输出面（SF 是生产者，先停消费者会让它等帧），再停 GL/编码器，
-        // 最后释放虚拟屏。App 自建的 VD 不会楔死系统，但保持同样的拆卸顺序最稳。
-        val appVd = appVirtualDisplay
-        appVirtualDisplay = null
-        appVd?.let { runCatching { it.surface = null } }
         // GL 消费者先停（它持有 SurfaceTexture 与编码器 surface 的 EGL 绑定），再停编码器。
         val gl = glConsumer
         glConsumer = null
@@ -1114,10 +1105,6 @@ object AapEgress {
         encoder?.let {
             runCatching { it.stop() }
             encoder = null
-        }
-        appVd?.let {
-            runCatching { it.release() }
-            Log.i(TAG, "App 自建虚拟屏已释放")
         }
     }
 

@@ -36,15 +36,16 @@ AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://githu
 蓝牙 ACL → WPP → 加入车机热点 → TCP AAP。**大多数情况下 lagXkjy 的分支功能更完整、
 适用性更广**；本仓库只做了与「原版路线共存」所需的最小裁剪。
 
-在 AAP 路线下，虚拟屏由模块 App 创建（Route B），system_server 仅负责任务托管、
-输入注入、镜像与手机端悬浮窗；原版路线的建屏 / 销毁路径保持不变。
+在 AAP 路线下，虚拟屏由 system_server 创建（保留 `ALWAYS_UNLOCKED` 等特权 flags），
+模块 App 只提供 GL 消费者的 surface；system_server 同时负责任务托管、输入注入、镜像
+与手机端悬浮窗。原版路线的建屏 / 销毁路径保持不变。
 
 ### 设备内审计
 
 车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。关键步骤写到设备内，
 并可在 App 内直接查看：
 
-- 设置 →「诊断日志」→ **记录路线日志**（默认开）
+- 设置 →「诊断日志」→ **记录路线日志**（默认关，排查时打开）
 - 设置 →「诊断日志」→ **查看日志**（刷新 / 复制 / 清空）
 
 文件：
@@ -101,12 +102,20 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 未安装 Android Auto 的手机也能走 AAP 路线（使用自签证书）；但校验证书链的车机会拒签，
 此时需要导入或下载可用的 CarService 证书。
 
+### AAP 音频
+
+当前只支持车机的 **MEDIA** sink：
+
+- system_server 用 `REMOTE_SUBMIX` 采集手机播放混音，App 通过 AIDL 拉取；
+- 48 kHz stereo s16 PCM，按 20 ms 一包发送；车机侧音频焦点丢失时暂停；
+- **不包含** GUIDANCE / SYSTEM 独立通道、麦克风上行、手机扬声器静音或 AAC 编码。
+
 ### 第三方代码与许可
 
 本分支引用的全部第三方代码、版本提交与改动清单见 **[NOTICE-AAP.md](NOTICE-AAP.md)**，主要包括：
 
-- [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) @ `1886f69`：AAP 直连思路与无线连接实现
-  （蓝牙 ACL → WPP → 车机热点 → TCP AAP）的主要来源，本项目受其启发并做裁剪；
+- [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) @ `1886f69`：AAP 直连思路、无线连接实现
+  与 AAP/CarPlay 音频出口的主要来源，本项目受其启发并按自身结构裁剪；
 - [prototux/AARE](https://github.com/prototux/AARE)（`aap` 模块，GPL-3.0-or-later，
   pinned `v1.6.0`，vendored 于 [`vendor/aare-aap`](vendor/aare-aap)）；
 - [opencardev/aasdk](https://github.com/opencardev/aasdk)（AAP protobuf 定义，GPL-3.0-or-later）。
@@ -119,6 +128,8 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 - 任意应用投到车机屏幕，按车机实际分辨率铺满，无硬编码分辨率表。
 - AAP 支持 H.264 / H.265 / VP9 / AV1 与最大分辨率限制，默认 H.264 Baseline + Level 3.1。
 - AAP 证书自动跟随 AA 升级重抽，也可导入、下载、切换密钥库身份。
+- AAP 媒体音频（MEDIA）：system_server 采集手机播放混音，按 48 kHz stereo PCM 发给车机；
+  GUIDANCE / 麦克风 / 手机静音暂未实现。
 - 手机端 MIUI 小窗形态的控制面板：可拖动、可等比缩放、长按复位，卡片外触摸穿透。
 - 小窗内多任务面板，点击图标切换车机前台任务。
 - 隐藏车机自带 UI 控件，回收左侧导航轨后按整块车机宽度重新申请投屏画布。

@@ -7,6 +7,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Binder
 import android.os.Process
+import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.xposed.log
 import io.github.nitsuya.aa.display.xposed.logDebug
 import java.util.concurrent.atomic.AtomicBoolean
@@ -34,6 +35,8 @@ object SystemAudioCapture {
     /** No app pull for this long means the consumer is gone: release the tap. */
     private const val PULL_TIMEOUT_MS = 60_000L
     private const val WATCHDOG_PERIOD_MS = 10_000L
+    /** 常规运行不刷 logcat/Xposed；真错误仍然记录。 */
+    private val verbose = BuildConfig.DEBUG
 
     private val opLock = Any()
     private val desired = AtomicBoolean(false)
@@ -61,6 +64,14 @@ object SystemAudioCapture {
     @Volatile
     private var watchdogStarted = false
 
+    private fun logi(message: String, t: Throwable? = null) {
+        if (verbose || t != null) logi(message, t)
+    }
+
+    private fun logd(message: String) {
+        if (verbose) logd(message)
+    }
+
     fun install(context: Context) {
         synchronized(opLock) {
             if (appContext != null) return
@@ -70,7 +81,7 @@ object SystemAudioCapture {
                 ctx.packageManager.getPackageUid(APP_PACKAGE, 0)
             }.getOrDefault(-1)
             startWatchdogLocked()
-            logDebug(TAG, "installed (appUid=$appUid)")
+            logd("installed (appUid=$appUid)")
         }
     }
 
@@ -91,7 +102,7 @@ object SystemAudioCapture {
                     if (last != 0L && System.currentTimeMillis() - last < PULL_TIMEOUT_MS) continue
                     synchronized(opLock) {
                         if (desired.get() && armed.get()) {
-                            log(TAG, "pull timeout — releasing capture tap")
+                            logi("pull timeout — releasing capture tap")
                             val identity = Binder.clearCallingIdentity()
                             try {
                                 desired.set(false)
@@ -107,7 +118,7 @@ object SystemAudioCapture {
         ).apply {
             isDaemon = true
             uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e ->
-                log(TAG, "audio watchdog uncaught — swallowed to spare system_server", e)
+                logi("audio watchdog uncaught — swallowed to spare system_server", e)
             }
         }
         t.start()
@@ -119,13 +130,13 @@ object SystemAudioCapture {
      */
     fun setEnabled(enabled: Boolean) {
         if (!isAllowedCaller()) {
-            log(TAG, "setEnabled($enabled) refused: caller uid=${Binder.getCallingUid()}")
+            logi("setEnabled($enabled) refused: caller uid=${Binder.getCallingUid()}")
             return
         }
         synchronized(opLock) {
             desired.set(enabled)
             if (enabled == armed.get()) {
-                if (enabled) logDebug(TAG, "setEnabled(true) ignored — already armed ($mediaMode)")
+                if (enabled) logd("setEnabled(true) ignored — already armed ($mediaMode)")
                 return
             }
             val identity = Binder.clearCallingIdentity()
@@ -162,7 +173,7 @@ object SystemAudioCapture {
             lastArmAttemptMs.set(now)
             val identity = Binder.clearCallingIdentity()
             try {
-                log(TAG, "rearm capture (desired, not armed)")
+                logi("rearm capture (desired, not armed)")
                 enableLocked()
             } finally {
                 Binder.restoreCallingIdentity(identity)
@@ -183,7 +194,7 @@ object SystemAudioCapture {
         try {
             val rec = openRemoteSubmixRecord()
             if (rec == null) {
-                log(TAG, "REMOTE_SUBMIX open failed — no audio")
+                logi("REMOTE_SUBMIX open failed — no audio")
                 return
             }
             mediaRecord = rec
@@ -201,7 +212,7 @@ object SystemAudioCapture {
                     "ch=${AudioTapFormats.MEDIA_CHANNELS} readBytes=${AudioTapFormats.MEDIA_READ_BYTES}",
             )
         } catch (t: Throwable) {
-            log(TAG, "enable failed — staying idle", t)
+            logi("enable failed — staying idle", t)
             releaseRecordLocked()
             armed.set(false)
         }
@@ -226,8 +237,8 @@ object SystemAudioCapture {
     private fun releaseRecordLocked() {
         val rec = mediaRecord
         mediaRecord = null
-        runCatching { rec?.stop() }.onFailure { logDebug(TAG, "AudioRecord.stop failed: ${it.message}") }
-        runCatching { rec?.release() }.onFailure { logDebug(TAG, "AudioRecord.release failed: ${it.message}") }
+        runCatching { rec?.stop() }.onFailure { logd("AudioRecord.stop failed: ${it.message}") }
+        runCatching { rec?.release() }.onFailure { logd("AudioRecord.release failed: ${it.message}") }
     }
 
     @SuppressLint("MissingPermission")
@@ -238,7 +249,7 @@ object SystemAudioCapture {
             AudioFormat.ENCODING_PCM_16BIT,
         )
         if (minBuf <= 0) {
-            log(TAG, "getMinBufferSize failed: $minBuf")
+            logi("getMinBufferSize failed: $minBuf")
             return null
         }
         val bufferBytes = maxOf(minBuf * 2, AudioTapFormats.MEDIA_READ_BYTES * 4)
@@ -253,13 +264,13 @@ object SystemAudioCapture {
             .setBufferSizeInBytes(bufferBytes)
             .build()
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            log(TAG, "AudioRecord not initialized state=${rec.state}")
+            logi("AudioRecord not initialized state=${rec.state}")
             runCatching { rec.release() }
             return null
         }
         rec.startRecording()
         if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            log(TAG, "AudioRecord startRecording failed state=${rec.recordingState}")
+            logi("AudioRecord startRecording failed state=${rec.recordingState}")
             runCatching { rec.release() }
             return null
         }
@@ -276,7 +287,7 @@ object SystemAudioCapture {
                         record.read(buf, 0, buf.size)
                     } catch (e: Throwable) {
                         readFaults.incrementAndGet()
-                        log(TAG, "media AudioRecord.read failed", e)
+                        logi("media AudioRecord.read failed", e)
                         break
                     }
                     if (n > 0) {
@@ -295,12 +306,12 @@ object SystemAudioCapture {
                         }
                     }
                 }
-                logDebug(TAG, "reader stopped written=${writtenBytes.get() / 1024}KB")
+                logd("reader stopped written=${writtenBytes.get() / 1024}KB")
             },
             "aad-aap-audio-reader",
         ).apply {
             uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e ->
-                log(TAG, "audio reader uncaught — swallowed to spare system_server", e)
+                logi("audio reader uncaught — swallowed to spare system_server", e)
             }
         }
         readerThread = t

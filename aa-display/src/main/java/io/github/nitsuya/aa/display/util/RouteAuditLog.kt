@@ -50,10 +50,10 @@ object RouteAuditLog {
         log("----- $source process start pid=${Process.myPid()} version=${BuildConfig.VERSION_NAME} -----")
     }
 
-    /** 设置里的「记录路线日志」开关；默认开。 */
+    /** 设置里的「记录路线日志」开关；默认关，排查时再打开。 */
     fun isEnabled(): Boolean = runCatching {
         AADisplayConfig.RouteAudit.get(prefs)
-    }.getOrDefault(true)
+    }.getOrDefault(false)
 
     fun filePath(): String? = file?.absolutePath
 

@@ -614,11 +614,11 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
     }
 
     /**
-     * 路线 B（AAP）：虚拟屏已由模块 App 进程创建（App uid 的 VD 合成健康），
-     * system_server 只接管任务托管/输入注入/镜像/手机端悬浮窗，不再自己建屏。
+     * 外接/历史 AAP 屏：VirtualDisplay 已由调用方创建，system_server 只接管
+     * 任务托管/输入注入/镜像/手机端悬浮窗，不再自己建屏。
      */
     override fun onExternalDisplayAttached(displayId: Int, width: Int, height: Int, densityDpi: Int, listener: IVirtualDisplayCreatedListener) {
-        // AAP 路线 B：VirtualDisplay 由 App 进程创建，这里只接管任务/输入/镜像。
+        // 外接/历史 AAP 屏：VirtualDisplay 由调用方创建，这里只接管任务/输入/镜像。
         // 这条路径本身属于 AAP，绝不能套用“AAP 模式禁止原版建屏”的门禁。
         launchDisplayAttach(
             width, height, densityDpi, null, displayId,
@@ -838,7 +838,7 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
         log(TAG, "notifyRouteChanged: $route")
         if (route != AapConsts.ROUTE_AAP) return
         safeMainScope.launch {
-            // 外接（AAP Route B）会话是当前路线自己的，不能拆；只清理 system_server 建屏的原版会话。
+            // 外接（历史 AAP）会话是当前路线自己的，不能拆；只清理 system_server 建屏的原版会话。
             if (mAaVirtualDisplayAdapter?.mExternalOwned == true ||
                 mCreatingAdapter?.mExternalOwned == true
             ) {
@@ -863,7 +863,7 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
                 return@launch
             }
             mDestroyInProgress = true
-            // 外接（AAP Route B）屏的生命周期归 App：收到 onDestroyDisplay 时 App 侧已经
+            // 外接（历史 AAP）屏的生命周期归调用方：收到 onDestroyDisplay 时调用方已经
             // （或即将）释放自己的 VirtualDisplay，这块屏随时会消失。先让 adapter 停止
             // “Home 任务被移除就重新拉起”的自愈逻辑，否则倒计时期间会在已消失的 displayId
             // 上反复 startActivity。

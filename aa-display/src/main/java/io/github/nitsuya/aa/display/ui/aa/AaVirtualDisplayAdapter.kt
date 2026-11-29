@@ -82,7 +82,7 @@ class AaVirtualDisplayAdapter(
     private val mTaskStackListener = TaskStackListener()
     var mDisplayId = Display.INVALID_DISPLAY
     var mDensityDpi: Int = 0
-    /** 路线 B：虚拟屏由模块 App 进程创建并持有，system_server 只做任务托管/输入/镜像。 */
+    /** 外接/历史 AAP 屏：VirtualDisplay 由调用方持有，system_server 只做任务托管/输入/镜像。 */
     var mExternalOwned = false
 
     /**
@@ -175,8 +175,8 @@ class AaVirtualDisplayAdapter(
         trackPackage(mHomePackage, 0)
         mExternalOwned = externalDisplayId != Display.INVALID_DISPLAY
         if (mExternalOwned) {
-            // 路线 B（AAP）：屏已由模块 App 进程建好，这里只接管任务托管/输入注入/镜像，
-            // 不再自己 createVirtualDisplay、不碰 surface（owner 是 App 进程）。
+            // 外接/历史 AAP 屏：屏已由调用方建好，这里只接管任务托管/输入注入/镜像，
+            // 不再自己 createVirtualDisplay、不碰 surface。
             mDisplayId = externalDisplayId
             mDensityDpi = densityDpi
             log(TAG, "external virtual display attached: id=$mDisplayId, ${width}x$height,$densityDpi, launcher=${mLauncherPackage.orEmpty()}")

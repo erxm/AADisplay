@@ -100,8 +100,8 @@ sealed class AADisplayConfig<T>(val key: String) {
     // 只针对确认过 AA UUID（或上次成功连接过）的设备，失败按 30s→5min 退避。
     object AapProbeBondedHeadUnit: BooleanConfig("AapProbeBondedHeadUnit", true)
 
-    // 设备内路线审计日志（App 与 gearhead 钩子共用）。默认开，便于排查 AAP 自启/连接。
-    object RouteAudit: BooleanConfig("RouteAudit", true)
+    // 设备内路线审计日志（App 与 gearhead 钩子共用）。默认关，排查 AAP 自启/连接时再打开。
+    object RouteAudit: BooleanConfig("RouteAudit", false)
 
     // AAP 路线 root 常驻守护：用 root 保持前台服务并在重启后拉起（写入 /data/adb/service.d）。
     object AapRootKeepAlive: BooleanConfig("AapRootKeepAlive", true)

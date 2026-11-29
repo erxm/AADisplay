@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import io.github.nitsuya.aa.display.BuildConfig
 import aap_protobuf.service.control.message.AudioFocusStateTypeOuterClass.AudioFocusStateType
 import aap_protobuf.service.media.shared.message.AudioConfigurationOuterClass.AudioConfiguration
 import aap_protobuf.service.media.sink.message.AudioStreamTypeOuterClass.AudioStreamType
@@ -34,9 +35,14 @@ class AapAudioEgress {
     private var worker: Thread? = null
 
     private val main = Handler(Looper.getMainLooper())
+
+    /** 常规运行不刷 logcat；排查时用 debug 包。 */
+    private fun logi(msg: String) {
+        if (BuildConfig.DEBUG) logi( msg)
+    }
     private val fallbackStart = Runnable {
         if (running.get() && !pumping.get()) {
-            Log.i(tag, "AapAudio focus timeout — starting MEDIA anyway")
+            logi( "AapAudio focus timeout — starting MEDIA anyway")
             startPump()
         }
     }
@@ -55,7 +61,7 @@ class AapAudioEgress {
 
     fun attach(audioChannel: AudioChannel) {
         if (audioChannel.streamType != AudioStreamType.AUDIO_STREAM_MEDIA) {
-            Log.i(tag, "AapAudio ignore ${audioChannel.streamType} (phase 1: MEDIA only)")
+            logi( "AapAudio ignore ${audioChannel.streamType} (phase 1: MEDIA only)")
             return
         }
         val cfg = audioChannel.config
@@ -68,7 +74,7 @@ class AapAudioEgress {
             return
         }
         channel = audioChannel
-        Log.i(tag, "AapAudio MEDIA bound ready=${audioChannel.ready} cfg=${cfg?.let(::describe)}")
+        logi( "AapAudio MEDIA bound ready=${audioChannel.ready} cfg=${cfg?.let(::describe)}")
         main.post { maybeStart() }
     }
 
@@ -82,7 +88,7 @@ class AapAudioEgress {
             return
         }
         channel = audioChannel
-        Log.i(tag, "AapAudio MEDIA ready cfg=${describe(config)}")
+        logi( "AapAudio MEDIA ready cfg=${describe(config)}")
         main.post {
             maybeStart()
             if (running.get() && !pumping.get()) main.postDelayed(fallbackStart, FOCUS_FALLBACK_MS)
@@ -102,12 +108,12 @@ class AapAudioEgress {
             AudioFocusStateType.AUDIO_FOCUS_STATE_LOSS_TRANSIENT_CAN_DUCK,
             -> {
                 mediaFocused.set(true)
-                Log.i(tag, "AapAudio focus=$state mediaGain=true")
+                logi( "AapAudio focus=$state mediaGain=true")
                 if (running.get()) startPump()
             }
             else -> {
                 mediaFocused.set(false)
-                Log.i(tag, "AapAudio focus=$state mediaGain=false")
+                logi( "AapAudio focus=$state mediaGain=false")
                 stopPump()
             }
         }
@@ -126,7 +132,7 @@ class AapAudioEgress {
         runCatching { CoreApi.setAapAudioEnabled(true) }
             .onFailure { Log.w(tag, "setAapAudioEnabled(true) failed", it) }
         pcm.start()
-        Log.i(tag, "AapAudio started (waiting for MEDIA + focus)")
+        logi( "AapAudio started (waiting for MEDIA + focus)")
         main.post {
             maybeStart()
             if (!pumping.get()) main.postDelayed(fallbackStart, FOCUS_FALLBACK_MS)
@@ -142,7 +148,7 @@ class AapAudioEgress {
         mediaFocused.set(false)
         runCatching { CoreApi.setAapAudioEnabled(false) }
             .onFailure { Log.w(tag, "setAapAudioEnabled(false) failed", it) }
-        Log.i(tag, "AapAudio stopped")
+        logi( "AapAudio stopped")
     }
 
     private fun maybeStart() {
@@ -153,7 +159,7 @@ class AapAudioEgress {
         val ch = channel ?: return
         if (!running.get()) return
         if (!ch.ready) {
-            Log.i(tag, "AapAudio MEDIA wait channel ready")
+            logi( "AapAudio MEDIA wait channel ready")
             return
         }
         if (!pumping.compareAndSet(false, true)) return
@@ -172,7 +178,7 @@ class AapAudioEgress {
                 Log.w(tag, "MEDIA startPlayback no-op (started=${ch.started})")
                 return@thread
             }
-            Log.i(tag, "AapAudio MEDIA pump started")
+            logi( "AapAudio MEDIA pump started")
             pump(ch)
         }
     }
@@ -182,7 +188,7 @@ class AapAudioEgress {
         worker?.interrupt()
         worker = null
         runCatching { channel?.stopPlayback() }
-        Log.i(tag, "AapAudio MEDIA pump stopped")
+        logi( "AapAudio MEDIA pump stopped")
     }
 
     private fun pump(ch: AudioChannel) {
@@ -246,7 +252,7 @@ class AapAudioEgress {
             if (pumping.get()) Log.w(tag, "AapAudio MEDIA pump ended", t)
         } finally {
             pumping.set(false)
-            Log.i(tag, "AapAudio MEDIA pump done packets=$packets pulled=${pulled / 1024}KB")
+            logi( "AapAudio MEDIA pump done packets=$packets pulled=${pulled / 1024}KB")
         }
     }
 

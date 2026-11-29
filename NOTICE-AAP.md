@@ -1,6 +1,6 @@
 # AAP 路线：第三方代码来源与许可声明
 
-本分支 `feature/aap-route`（基线 `main@89d03f2`）新增的「不依赖 Android Auto 的 AAP 投屏路线」，
+本仓库的「不依赖 Android Auto 的 AAP 投屏路线」（基线 `main@89d03f2`），
 主要参考并受益于 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) 的工作：AAP 直连的
 整体思路、连接顺序（蓝牙 ACL → WPP → 车机热点 → TCP AAP）以及无线连接实现，都来自该分支。
 本项目在此基础上按自身结构做了裁剪与最小整合。
@@ -77,7 +77,7 @@
 
 ## 3. 同项目参考实现（未逐行复制）
 
-Route B 的接口与接管流程（`ICoreManager.onExternalDisplayAttached`、
+AAP 建屏与接管流程（`ICoreManager.onCreateAapDisplay` / `onExternalDisplayAttached`、
 `CoreManagerService.launchDisplayAttach()`、`AaVirtualDisplayAdapter.mExternalOwned`）
 参考了本项目其它分支的思路，并按当前代码结构增量改写：
 
@@ -86,6 +86,16 @@ Route B 的接口与接管流程（`ICoreManager.onExternalDisplayAttached`、
 - 手机端悬浮窗继续复用本仓库已有的 `DisplayWindow`。
 
 ---
+
+## 3.1 AAP 媒体音频
+
+`aa-display/src/main/java/io/github/nitsuya/aa/display/xposed/audio/` 下的
+`SystemAudioCapture.kt`、`PcmRing.kt`、`AudioTapFormats.kt`，以及
+`aa-display/src/main/java/io/github/nitsuya/aa/display/media/pcm/AudioPullRing.kt`、
+`aa-display/src/main/java/io/github/nitsuya/aa/display/aap/AapAudioEgress.kt`
+参考 lagXkjy/AADisplay 的 AAP / CarPlay 音频出口（system_server 音频采集环 + App 侧
+drop-to-live 环 + 20 ms PCM 包），按本模块只做 MEDIA 的范围裁剪；GUIDANCE、麦克风、
+手机静音未包含。
 
 ## 4. 运行时下载的证书数据（非代码）
 

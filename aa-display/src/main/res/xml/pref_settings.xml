@@ -157,7 +157,7 @@
 
         <rikka.material.preference.MaterialSwitchPreference
             app:key="RouteAudit"
-            app:defaultValue="true"
+            app:defaultValue="false"
             app:title="@string/pref_route_audit_title"
             app:summary="@string/pref_route_audit_summary"
             app:iconSpaceReserved="false" />
