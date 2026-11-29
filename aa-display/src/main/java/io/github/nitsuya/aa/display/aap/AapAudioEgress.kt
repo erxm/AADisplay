@@ -38,11 +38,11 @@ class AapAudioEgress {
 
     /** 常规运行不刷 logcat；排查时用 debug 包。 */
     private fun logi(msg: String) {
-        if (BuildConfig.DEBUG) logi( msg)
+        if (BuildConfig.DEBUG) Log.i(tag, msg)
     }
     private val fallbackStart = Runnable {
         if (running.get() && !pumping.get()) {
-            logi( "AapAudio focus timeout — starting MEDIA anyway")
+            logi("AapAudio focus timeout — starting MEDIA anyway")
             startPump()
         }
     }
@@ -61,7 +61,7 @@ class AapAudioEgress {
 
     fun attach(audioChannel: AudioChannel) {
         if (audioChannel.streamType != AudioStreamType.AUDIO_STREAM_MEDIA) {
-            logi( "AapAudio ignore ${audioChannel.streamType} (phase 1: MEDIA only)")
+            logi("AapAudio ignore ${audioChannel.streamType} (phase 1: MEDIA only)")
             return
         }
         val cfg = audioChannel.config
@@ -74,7 +74,7 @@ class AapAudioEgress {
             return
         }
         channel = audioChannel
-        logi( "AapAudio MEDIA bound ready=${audioChannel.ready} cfg=${cfg?.let(::describe)}")
+        logi("AapAudio MEDIA bound ready=${audioChannel.ready} cfg=${cfg?.let(::describe)}")
         main.post { maybeStart() }
     }
 
@@ -88,7 +88,7 @@ class AapAudioEgress {
             return
         }
         channel = audioChannel
-        logi( "AapAudio MEDIA ready cfg=${describe(config)}")
+        logi("AapAudio MEDIA ready cfg=${describe(config)}")
         main.post {
             maybeStart()
             if (running.get() && !pumping.get()) main.postDelayed(fallbackStart, FOCUS_FALLBACK_MS)
@@ -108,12 +108,12 @@ class AapAudioEgress {
             AudioFocusStateType.AUDIO_FOCUS_STATE_LOSS_TRANSIENT_CAN_DUCK,
             -> {
                 mediaFocused.set(true)
-                logi( "AapAudio focus=$state mediaGain=true")
+                logi("AapAudio focus=$state mediaGain=true")
                 if (running.get()) startPump()
             }
             else -> {
                 mediaFocused.set(false)
-                logi( "AapAudio focus=$state mediaGain=false")
+                logi("AapAudio focus=$state mediaGain=false")
                 stopPump()
             }
         }
@@ -132,7 +132,7 @@ class AapAudioEgress {
         runCatching { CoreApi.setAapAudioEnabled(true) }
             .onFailure { Log.w(tag, "setAapAudioEnabled(true) failed", it) }
         pcm.start()
-        logi( "AapAudio started (waiting for MEDIA + focus)")
+        logi("AapAudio started (waiting for MEDIA + focus)")
         main.post {
             maybeStart()
             if (!pumping.get()) main.postDelayed(fallbackStart, FOCUS_FALLBACK_MS)
@@ -148,7 +148,7 @@ class AapAudioEgress {
         mediaFocused.set(false)
         runCatching { CoreApi.setAapAudioEnabled(false) }
             .onFailure { Log.w(tag, "setAapAudioEnabled(false) failed", it) }
-        logi( "AapAudio stopped")
+        logi("AapAudio stopped")
     }
 
     private fun maybeStart() {
@@ -159,7 +159,7 @@ class AapAudioEgress {
         val ch = channel ?: return
         if (!running.get()) return
         if (!ch.ready) {
-            logi( "AapAudio MEDIA wait channel ready")
+            logi("AapAudio MEDIA wait channel ready")
             return
         }
         if (!pumping.compareAndSet(false, true)) return
@@ -178,7 +178,7 @@ class AapAudioEgress {
                 Log.w(tag, "MEDIA startPlayback no-op (started=${ch.started})")
                 return@thread
             }
-            logi( "AapAudio MEDIA pump started")
+            logi("AapAudio MEDIA pump started")
             pump(ch)
         }
     }
@@ -188,7 +188,7 @@ class AapAudioEgress {
         worker?.interrupt()
         worker = null
         runCatching { channel?.stopPlayback() }
-        logi( "AapAudio MEDIA pump stopped")
+        logi("AapAudio MEDIA pump stopped")
     }
 
     private fun pump(ch: AudioChannel) {
@@ -252,7 +252,7 @@ class AapAudioEgress {
             if (pumping.get()) Log.w(tag, "AapAudio MEDIA pump ended", t)
         } finally {
             pumping.set(false)
-            logi( "AapAudio MEDIA pump done packets=$packets pulled=${pulled / 1024}KB")
+            logi("AapAudio MEDIA pump done packets=$packets pulled=${pulled / 1024}KB")
         }
     }
 

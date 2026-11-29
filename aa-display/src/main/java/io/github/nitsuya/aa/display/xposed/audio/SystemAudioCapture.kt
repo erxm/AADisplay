@@ -65,11 +65,11 @@ object SystemAudioCapture {
     private var watchdogStarted = false
 
     private fun logi(message: String, t: Throwable? = null) {
-        if (verbose || t != null) logi(message, t)
+        if (verbose || t != null) log(TAG, message, t)
     }
 
     private fun logd(message: String) {
-        if (verbose) logd(message)
+        if (verbose) logDebug(TAG, message)
     }
 
     fun install(context: Context) {
