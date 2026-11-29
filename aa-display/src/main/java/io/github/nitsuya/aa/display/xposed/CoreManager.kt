@@ -177,6 +177,18 @@ object CoreManager : ICoreManager, DeathRecipient {
     override fun connectBluetoothProfiles(address: String): Boolean =
         getService()?.connectBluetoothProfiles(address) ?: false
 
+    override fun setAapAudioEnabled(enabled: Boolean) {
+        runCatching { getService()?.setAapAudioEnabled(enabled) }
+            .onFailure { Log.w(TAG, "setAapAudioEnabled($enabled) failed", it) }
+    }
+
+    override fun pullAapAudio(maxBytes: Int): ByteArray =
+        runCatching { getService()?.pullAapAudio(maxBytes) }
+            .getOrNull() ?: ByteArray(0)
+
+    override fun isAapAudioArmed(): Boolean =
+        runCatching { getService()?.isAapAudioArmed }.getOrNull() ?: false
+
     override fun touch(motionEvent: MotionEvent) {
         getService()?.touch(motionEvent)
     }

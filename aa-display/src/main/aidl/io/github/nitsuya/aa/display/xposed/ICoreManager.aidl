@@ -83,4 +83,16 @@ interface ICoreManager {
      * 会跟着手机屏一起休眠；system_server 建屏才能锁屏继续出画。
      */
     void onCreateAapDisplay(int width, int height, int densityDpi, in Surface surface, IVirtualDisplayCreatedListener listener);
+
+    /**
+     * AAP 媒体音频：system_server 用 REMOTE_SUBMIX 采集手机播放混音（48 kHz stereo s16）。
+     * App 通过 [pullAapAudio] 取 PCM；会话结束必须关掉。末尾追加，保持 Stub ordinal 稳定。
+     */
+    void setAapAudioEnabled(boolean enabled);
+
+    /** AAP 媒体音频：最多拉取 maxBytes 的 s16 PCM；空数组表示暂时没有新数据。 */
+    byte[] pullAapAudio(int maxBytes);
+
+    /** AAP 媒体音频采集是否正在运行（诊断用）。 */
+    boolean isAapAudioArmed();
 }

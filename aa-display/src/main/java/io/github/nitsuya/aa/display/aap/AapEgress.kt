@@ -15,8 +15,12 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.MotionEvent.PointerCoords
 import android.view.MotionEvent.PointerProperties
+import aap_protobuf.service.control.message.AudioFocusNotificationOuterClass.AudioFocusNotification
+import aap_protobuf.service.control.message.AudioFocusRequestTypeOuterClass.AudioFocusRequestType
 import aap_protobuf.service.control.message.ServiceDiscoveryResponseOuterClass.ServiceDiscoveryResponse
 import aap_protobuf.service.inputsource.message.InputReportOuterClass.InputReport
+import aap_protobuf.service.media.shared.message.AudioConfigurationOuterClass.AudioConfiguration
+import aap_protobuf.service.media.sink.message.AudioStreamTypeOuterClass.AudioStreamType
 import aap_protobuf.service.inputsource.message.KeyEventOuterClass.KeyEvent as AapKeyEvent
 import aap_protobuf.service.inputsource.message.PointerActionOuterClass.PointerAction
 import aap_protobuf.service.inputsource.message.RelativeEventOuterClass.RelativeEvent
@@ -35,6 +39,7 @@ import net.prototux.aare.aap.PhoneDescription
 import net.prototux.aare.aap.ServiceChannel
 import net.prototux.aare.aap.SessionOptions
 import net.prototux.aare.aap.Transport
+import net.prototux.aare.aap.channels.AudioChannel
 import net.prototux.aare.aap.channels.InputChannel
 import net.prototux.aare.aap.channels.VideoChannel
 
@@ -74,6 +79,12 @@ object AapEgress {
 
     @Volatile
     private var videoChannel: VideoChannel? = null
+
+    @Volatile
+    private var audioChannel: AudioChannel? = null
+
+    /** AAP 媒体音频出口；会话 running 后启动，结束/停止时释放。 */
+    private val audioEgress = AapAudioEgress()
 
     @Volatile
     private var encoder: AapVideoEncoder? = null
@@ -446,6 +457,9 @@ object AapEgress {
         }
         // 上一轮可能还在延迟销毁倒计时里：重连就取消，别把刚起来的会话拆了。
         cancelPendingTeardown()
+        // 新会话重新发现音频通道；旧出口若还在（异常路径）先关掉。
+        runCatching { audioEgress.stop() }
+        audioChannel = null
         val identity = AapIdentity.loadOrCreate(context)
         // 车机会直接拒签过期证书（auth -3）：到期前两周提醒，别在车上才发现。
         if (AapIdentity.expiringSoon(context)) {
@@ -464,7 +478,17 @@ object AapEgress {
 
             override fun onRunning(session: AapSession) {
                 Log.i(TAG, "AAP 会话就绪：${session.headUnitVersion}")
+                // 音频先起采集，再向车机要 focus；部分车机不回 focus，AapAudioEgress
+                // 会在 2s 后兜底开泵，避免完全没声。
+                audioEgress.start()
+                runCatching {
+                    session.requestAudioFocus(AudioFocusRequestType.AUDIO_FOCUS_GAIN)
+                }.onFailure { Log.w(TAG, "requestAudioFocus failed", it) }
                 runCatching { onSessionRunning?.invoke() }
+            }
+
+            override fun onAudioFocus(session: AapSession, notification: AudioFocusNotification) {
+                audioEgress.onAudioFocus(notification.focusState)
             }
 
             override fun onClosed(session: AapSession, reason: String, error: Throwable?) {
@@ -483,8 +507,9 @@ object AapEgress {
                 runCatching { transport.close() }
                 if (!isCurrent) return
                 Log.i(TAG, "AAP 会话结束：$reason", error)
-                // 先把视频管线拆掉：断开后没人消费虚拟屏画面，会堵死 SurfaceFlinger 合成。
-                // 悬浮球/镜像窗留着走下面的延迟销毁倒计时，期间重连能救回来。
+                // 先把音频采集关掉，再拆视频管线：断开后没人消费虚拟屏画面，
+                // 会堵死 SurfaceFlinger 合成。悬浮球/镜像窗留着走下面的延迟销毁倒计时。
+                runCatching { audioEgress.stop() }
                 runCatching { stopStreamingVideo() }
                 scheduleTeardown("AAP 会话结束")
                 // [A3] 只清掉仍属于自己的 transport，别误清新会话刚设置的。
@@ -512,6 +537,7 @@ object AapEgress {
     fun stop() {
         val s = session
         session = null
+        runCatching { audioEgress.stop() }
         runCatching { s?.stop() }
         // 显式停止（服务销毁/用户关闭）不等倒计时：立刻拆干净。
         // 会话已经断开、只剩延迟销毁倒计时时，s 为 null 也必须走这一步，
@@ -691,16 +717,49 @@ object AapEgress {
                     " 配置=${sink.videoConfigsList.map { describe(it) }}",
             )
         }
+        // 第一阶段只开车机的 MEDIA 音频 sink。导航 TTS 多数走 USAGE_MEDIA，
+        // 会随 REMOTE_SUBMIX 混音一起过来；GUIDANCE/SYSTEM 独立通道后续再加。
+        val audioService = response.channelsList.firstOrNull {
+            it.hasMediaSinkService() &&
+                it.mediaSinkService.videoConfigsCount == 0 &&
+                it.mediaSinkService.audioType == AudioStreamType.AUDIO_STREAM_MEDIA
+        }
+        if (audioService != null) {
+            val audio = AudioChannel(audioService, AudioListener)
+            audioChannel = audio
+            audioEgress.attach(audio)
+            channels += audio
+            Log.i(
+                TAG,
+                "车机音频：MEDIA sink id=${audioService.id} " +
+                    "configs=${audioService.mediaSinkService.audioConfigsList.map { describe(it) }}",
+            )
+        } else {
+            Log.i(TAG, "车机未宣告 MEDIA 音频 sink；本次只投屏")
+        }
         for (service in response.channelsList) {
             if (!service.hasInputSourceService()) continue
             channels += InputChannel(service, InputListener)
         }
-        if (channels.isEmpty()) Log.w(TAG, "车机没有提供视频/输入服务")
+        if (channels.isEmpty()) Log.w(TAG, "车机没有提供视频/音频/输入服务")
         return channels
     }
 
     private fun describe(config: VideoConfiguration): String =
         "${resolution(config).first}x${resolution(config).second}@${fpsOf(config)} dpi=${config.density}"
+
+    private fun describe(config: AudioConfiguration): String =
+        "${config.samplingRate}Hz/${config.numberOfChannels}ch/${config.numberOfBits}bit"
+
+    private object AudioListener : AudioChannel.Listener {
+        override fun onAudioReady(channel: AudioChannel, config: AudioConfiguration) {
+            audioEgress.onChannelReady(channel, config)
+        }
+
+        override fun onUnderflow(channel: AudioChannel) {
+            audioEgress.onUnderflow(channel)
+        }
+    }
 
     private object VideoListener : VideoChannel.Listener {
         override fun chooseConfiguration(configs: List<VideoConfiguration>, preferred: List<Int>): Int {

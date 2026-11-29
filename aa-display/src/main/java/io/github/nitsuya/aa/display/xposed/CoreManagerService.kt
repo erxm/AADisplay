@@ -21,6 +21,7 @@ import io.github.nitsuya.aa.display.util.ProjectionState
 import io.github.nitsuya.aa.display.xposed.hook.aa.coolwalk.CoolwalkRailMath
 import io.github.nitsuya.aa.display.xposed.hook.aa.coolwalk.RailPhase
 import io.github.nitsuya.aa.display.xposed.hook.aa.coolwalk.RailSnapshot
+import io.github.nitsuya.aa.display.xposed.audio.SystemAudioCapture
 import io.github.nitsuya.aa.display.xposed.util.Instances
 import io.github.qauxv.ui.CommonContextWrapper
 import kotlinx.coroutines.*
@@ -432,6 +433,8 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
 
             TipUtil.init(systemContext, "[AADisplay] ")
             Instances.init(systemContext)
+            runCatching { SystemAudioCapture.install(systemContext) }
+                .onFailure { log(TAG, "SystemAudioCapture.install failed", it) }
 
             // 提前把 EzXHelper 的 modulePath 解析好。悬浮窗（CommonContextWrapper）要用它，
             // 而那条路径跑在 system_server 主 looper 上、只在插车时才走到 —— 放到这里做，
@@ -1225,4 +1228,19 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
             }
         }
     }
+
+    override fun setAapAudioEnabled(enabled: Boolean) {
+        runCatching { SystemAudioCapture.setEnabled(enabled) }
+            .onFailure { log(TAG, "setAapAudioEnabled($enabled) failed", it) }
+    }
+
+    override fun pullAapAudio(maxBytes: Int): ByteArray =
+        runCatching { SystemAudioCapture.pull(maxBytes) }
+            .getOrElse {
+                log(TAG, "pullAapAudio failed", it)
+                ByteArray(0)
+            }
+
+    override fun isAapAudioArmed(): Boolean =
+        runCatching { SystemAudioCapture.isArmed() }.getOrDefault(false)
 }
