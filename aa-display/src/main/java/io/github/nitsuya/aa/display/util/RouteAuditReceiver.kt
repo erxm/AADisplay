@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import io.github.nitsuya.aa.display.aap.AapInstance
 
 /**
  * 接收 gearhead 钩子发来的审计行，写入 App 自己的 route-audit.log。
@@ -18,7 +19,11 @@ import android.util.Log
  */
 class RouteAuditReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != AABroadcastConst.ACTION_AUDIT) return
+        if (intent.action != AABroadcastConst.ACTION_AUDIT &&
+            intent.action != AABroadcastConst.ACTION_AA_INSTANCE_ID
+        ) {
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val uid = sentFromUid
             // 本 ROM（HyperOS 16）对 hook 进程发的显式广播返回 -1（和 getSentFromPackage
@@ -28,6 +33,16 @@ class RouteAuditReceiver : BroadcastReceiver() {
                 Log.w(TAG, "ignore audit broadcast from uid=$uid")
                 return
             }
+        }
+        if (intent.action == AABroadcastConst.ACTION_AA_INSTANCE_ID) {
+            val id = intent.getStringExtra(AABroadcastConst.EXTRA_AA_INSTANCE_ID)
+                ?.take(128)
+                ?.takeIf { it.isNotBlank() }
+                ?: return
+            AapInstance.onAaInstanceIdCaptured(context, id)
+            RouteAuditLog.install(context)
+            RouteAuditLog.log("AA instance id captured (${id.take(8)}…)")
+            return
         }
         val line = intent.getStringExtra(AABroadcastConst.EXTRA_AUDIT_LINE)
             ?.take(2_048)

@@ -2,7 +2,9 @@ package io.github.nitsuya.aa.display.aap
 
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.os.Bundle
 import android.util.Log
 import android.view.Surface
 import java.nio.ByteBuffer
@@ -22,6 +24,12 @@ class AapVideoEncoder(
     private val fps: Int,
     private val bitrate: Int,
     private val mime: String = MediaFormat.MIMETYPE_VIDEO_AVC,
+    /** H.264 编码模式：false = Baseline + Level 3.1 优先，true = High（失败自动回退）。 */
+    private val qualityProfile: Boolean = false,
+    /** I 帧间隔（秒）。 */
+    private val iframeSeconds: Int = 1,
+    /** 请求低延迟/实时编码参数；不支持时 configure 失败会回退下一组。 */
+    private val lowLatency: Boolean = false,
     private val onCodecConfig: (ByteArray) -> Unit,
     private val onFrame: (buf: ByteArray, offset: Int, length: Int, ptsUs: Long, key: Boolean) -> Unit,
 ) {
@@ -49,21 +57,60 @@ class AapVideoEncoder(
         private set
 
     /** 单次 configure/start 的参数组合；失败后释放 codec 再换下一组。 */
-    private data class Attempt(val level31: Boolean, val cbr: Boolean)
+    private data class Attempt(
+        val level31: Boolean,
+        val cbr: Boolean,
+        val highProfile: Boolean = false,
+        val lowLatency: Boolean = false,
+    )
+
+    /** 优先硬件编码器：createEncoderByType 在部分 ROM 上会落到软编。 */
+    private fun createEncoder(): MediaCodec {
+        val hardware = runCatching {
+            MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.firstOrNull { info ->
+                info.isEncoder && info.isHardwareAccelerated &&
+                    info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+            }
+        }.getOrNull()
+        if (hardware != null) {
+            runCatching { MediaCodec.createByCodecName(hardware.name) }
+                .onSuccess {
+                    Log.i(TAG, "使用硬件编码器 ${hardware.name} ($mime)")
+                    return it
+                }
+                .onFailure { Log.w(TAG, "硬件编码器 ${hardware.name} 创建失败，回退默认", it) }
+        }
+        return MediaCodec.createEncoderByType(mime)
+    }
 
     fun start() {
         val isAvc = mime == MediaFormat.MIMETYPE_VIDEO_AVC
-        // H.264 优先 Baseline + Level 3.1（车机最保守的口味）；Level 3.1 在
-        // 高分辨率机型上可能 configure 失败，退到“不指定 level”（仍是 H.264），
-        // 再失败则去掉 CBR（部分软件编码器不支持固定码率）。
+        // H.264 兼容模式优先 Baseline + Level 3.1（车机最保守的口味）；画质模式优先
+        // High，失败再回退兼容组合。部分编码器不支持低延迟键，configure 失败即去掉重试。
         val attempts = if (isAvc) {
-            listOf(Attempt(level31 = true, cbr = true), Attempt(false, true), Attempt(false, false))
+            buildList {
+                if (qualityProfile) {
+                    if (lowLatency) add(Attempt(false, true, highProfile = true, lowLatency = true))
+                    add(Attempt(false, true, highProfile = true))
+                    // High 不可用时退到已知兼容的 Baseline + Level 3.1。
+                    add(Attempt(true, true))
+                } else {
+                    if (lowLatency) add(Attempt(true, true, lowLatency = true))
+                    add(Attempt(true, true))
+                }
+                add(Attempt(false, true))
+                add(Attempt(false, false))
+            }.distinct()
         } else {
-            listOf(Attempt(false, true), Attempt(false, false))
+            buildList {
+                if (lowLatency) add(Attempt(false, true, lowLatency = true))
+                add(Attempt(false, true))
+                add(Attempt(false, false))
+            }.distinct()
         }
         var lastError: Throwable? = null
         for ((i, attempt) in attempts.withIndex()) {
-            val c = runCatching { MediaCodec.createEncoderByType(mime) }.getOrElse {
+            val c = runCatching { createEncoder() }.getOrElse {
                 // 找不到该编码器：换参数也没用，直接抛给上层回退。
                 throw it
             }
@@ -72,13 +119,22 @@ class AapVideoEncoder(
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                     setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                     setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iframeSeconds.coerceIn(1, 10))
                     if (isAvc) {
-                        // Baseline 不插 B 帧，避免部分车机花屏。
-                        setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-                        if (attempt.level31) {
-                            setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel31)
+                        if (attempt.highProfile) {
+                            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+                        } else {
+                            // Baseline 不插 B 帧，避免部分车机花屏。
+                            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+                            if (attempt.level31) {
+                                setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel31)
+                            }
                         }
+                    }
+                    if (attempt.lowLatency) {
+                        setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                        setInteger(MediaFormat.KEY_OPERATING_RATE, fps)
+                        setInteger(MediaFormat.KEY_CAPTURE_RATE, fps)
                     }
                     if (attempt.cbr) {
                         setInteger(
@@ -99,8 +155,9 @@ class AapVideoEncoder(
                 }
                 Log.i(
                     TAG,
-                    "视频编码器启动 $mime ${width}x$height@$fps bitrate=$bitrate " +
-                        "(level31=${attempt.level31}, cbr=${attempt.cbr})",
+                    "视频编码器启动 $mime ${width}x$height@$fps bitrate=$bitrate iframe=${iframeSeconds}s " +
+                        "(high=${attempt.highProfile}, level31=${attempt.level31}, " +
+                        "cbr=${attempt.cbr}, lowLatency=${attempt.lowLatency})",
                 )
                 return
             } catch (t: Throwable) {
@@ -109,7 +166,8 @@ class AapVideoEncoder(
                 // 否则每次重试泄漏一个 MediaCodec（息屏唤醒自愈反复重试会放大）。
                 runCatching { if (::inputSurface.isInitialized) inputSurface.release() }
                 runCatching { c.release() }
-                Log.w(TAG, "编码器尝试 #${i + 1} 失败（$mime level31=${attempt.level31}）：${t.message}")
+                Log.w(TAG, "编码器尝试 #${i + 1} 失败（$mime high=${attempt.highProfile} " +
+                    "level31=${attempt.level31} lowLatency=${attempt.lowLatency}）：${t.message}")
             }
         }
         throw lastError ?: IllegalStateException("no encoder attempt for $mime")
@@ -126,6 +184,14 @@ class AapVideoEncoder(
                 putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
             })
         }.onFailure { Log.w(TAG, "请求关键帧失败", it) }
+    }
+
+    /** 运行中调整码率（自适应码率用）。部分编码器会忽略，不影响画面。 */
+    fun setBitrate(bps: Int) {
+        val c = codec ?: return
+        runCatching {
+            c.setParameters(Bundle().apply { putInt(MediaFormat.KEY_BIT_RATE, bps) })
+        }.onFailure { Log.w(TAG, "动态码率 ${bps / 1_000_000}Mbps 设置失败", it) }
     }
 
     fun stop() {

@@ -10,9 +10,11 @@ import androidx.annotation.StringRes
 import androidx.annotation.XmlRes
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
 import androidx.recyclerview.widget.RecyclerView
 import io.github.duzhaokun123.template.bases.BaseActivity
 import io.github.nitsuya.aa.display.R
+import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.databinding.ActivitySettingsBinding
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.GoogleMapsOnAaManager
@@ -43,6 +45,39 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
 
         companion object {
             private const val ARG_XML = "pref_xml"
+
+            /** 只在原版（gearhead）路线生效。 */
+            private val legacyOnlyKeys = arrayOf(
+                "DisableWazeOnAa",
+                "DisableGoogleMapsOnAa",
+                "HideAaUiControls",
+                "ForceRightAngle",
+                "CloseLauncherDashboard",
+                "AndroidAutoDpi",
+                "VoiceAssistShell",
+                "ComGoogleAndroidProjectionGearheadProps",
+                "ComGoogleAndroidGmsCarProps",
+                "HeadUnitServerStart",
+                "HeadUnitServerStop",
+            )
+
+            /** 只在 AAP 路线生效。 */
+            private val aapOnlyKeys = arrayOf(
+                "AapCertManage",
+                "AapRootKeepAlive",
+                "AapVideoCodec",
+                "AapMaxResolution",
+                "AapVideoFps",
+                "AapVideoBitrate",
+                "AapVideoProfile",
+                "AapIFrameInterval",
+                "AapDensitySource",
+                "AapAdaptiveBitrate",
+                "AapLowLatencyEncode",
+                "AapWirelessHandshake",
+                "AapRootWifiApproval",
+                "AapProbeBondedHeadUnit",
+            )
 
             fun newInstance(@XmlRes resId: Int): SettingsFragment =
                 SettingsFragment().apply {
@@ -85,6 +120,7 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                     }
                     true
                 }
+            applyRouteVisibility()
         }
 
         /**
@@ -182,6 +218,7 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
         override fun onResume() {
             super.onResume()
             preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
+            applyRouteVisibility()
             refreshChoiceSummaries()
         }
 
@@ -191,7 +228,25 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
         }
 
         override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
+            if (key == AADisplayConfig.AapRoute.key) {
+                applyRouteVisibility()
+            }
             SharedPreferencesAccess.makeReadableForHooks(requireContext(), AADisplayConfig.ConfigName)
+        }
+
+        /** 只在当前投屏路线上有意义的设置项，切路线后实时显示/隐藏。 */
+        private fun applyRouteVisibility() {
+            val aap = AADisplayConfig.AapRoute.get(preferenceManager.sharedPreferences) ==
+                AapConsts.ROUTE_AAP
+            legacyOnlyKeys.forEach { findPreference<Preference>(it)?.isVisible = !aap }
+            aapOnlyKeys.forEach { findPreference<Preference>(it)?.isVisible = aap }
+            // 子项全部隐藏的类别一起收起，避免留下空标题。
+            val root = preferenceScreen ?: return
+            for (i in 0 until root.preferenceCount) {
+                val category = root.getPreference(i) as? PreferenceGroup ?: continue
+                category.isVisible = (0 until category.preferenceCount)
+                    .any { category.getPreference(it).isVisible }
+            }
         }
 
         private data class ChoiceSpec(
@@ -212,6 +267,39 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 "AapMaxResolution",
                 R.array.aap_max_resolution_keys,
                 R.array.aap_max_resolution_values,
+                "auto",
+            ),
+            ChoiceSpec(
+                "AapVideoFps", R.array.aap_video_fps_keys, R.array.aap_video_fps_values, "auto",
+            ),
+            ChoiceSpec(
+                "AapVideoBitrate",
+                R.array.aap_video_bitrate_keys,
+                R.array.aap_video_bitrate_values,
+                "auto",
+            ),
+            ChoiceSpec(
+                "AapVideoProfile",
+                R.array.aap_video_profile_keys,
+                R.array.aap_video_profile_values,
+                "compat",
+            ),
+            ChoiceSpec(
+                "AapIFrameInterval",
+                R.array.aap_iframe_keys,
+                R.array.aap_iframe_values,
+                "1",
+            ),
+            ChoiceSpec(
+                "AapDensitySource",
+                R.array.aap_density_keys,
+                R.array.aap_density_values,
+                "density",
+            ),
+            ChoiceSpec(
+                "AapWirelessHandshake",
+                R.array.aap_wireless_handshake_keys,
+                R.array.aap_wireless_handshake_values,
                 "auto",
             ),
         )

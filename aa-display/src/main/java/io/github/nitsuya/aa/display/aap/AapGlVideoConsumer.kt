@@ -37,6 +37,8 @@ class AapGlVideoConsumer(
     private val width: Int,
     private val height: Int,
     private val encoderSurface: Surface,
+    /** 目标编码帧率：虚拟屏按 60Hz 出帧，这里按该值丢帧/节流。 */
+    private val targetFps: Int = 60,
 ) {
 
     private companion object {
@@ -77,6 +79,8 @@ class AapGlVideoConsumer(
     /** 诊断：实际画进编码器的帧数（drawFrame 计数），runLoop 每秒打一条。 */
     private val framesDrawn = java.util.concurrent.atomic.AtomicLong()
     private val framesSignaled = java.util.concurrent.atomic.AtomicLong()
+    /** 按目标帧率主动丢弃的帧数（只 updateTexImage，不画进编码器）。 */
+    private val framesPaced = java.util.concurrent.atomic.AtomicLong()
     @Volatile
     private var lastGlStatsMs = 0L
 
@@ -228,17 +232,40 @@ class AapGlVideoConsumer(
     }
 
     private fun runLoop() {
+        // 虚拟屏按屏幕刷新率出帧；配置 30fps 时不能把 60 帧全塞给编码器。
+        // 每帧都必须 updateTexImage 释放 SurfaceFlinger 的 buffer，只是按累计的
+        // nextDraw 时间点决定要不要画。不能只看“距上次绘制”，否则输入是 ~140Hz 时
+        // 会出现 3 帧一循环，60fps 目标实际只有 ~47fps。
+        val intervalNs = 1_000_000_000L / targetFps.coerceIn(1, 120)
+        var nextDrawNs = 0L
         while (!stopped) {
             if (!frameSignal.tryAcquire(500, TimeUnit.MILLISECONDS)) continue
             val t = texture ?: break
+            try {
+                t.updateTexImage()
+            } catch (e: Throwable) {
+                Log.w(TAG, "updateTexImage 失败，结束 GL 循环", e)
+                break
+            }
+            val now = System.nanoTime()
+            // 1ms 容差吸收调度抖动，让稳定 60Hz 输入在 60fps 目标下每帧都能画。
+            if (nextDrawNs != 0L && now + 1_000_000L < nextDrawNs) {
+                framesPaced.incrementAndGet()
+                continue
+            }
             drawFrame(t)
+            nextDrawNs = if (nextDrawNs == 0L || now - nextDrawNs > intervalNs) {
+                // 落后超过一个间隔（刚起流/卡顿恢复）：从当前时间重新起算，避免补帧。
+                now + intervalNs
+            } else {
+                nextDrawNs + intervalNs
+            }
         }
     }
 
     private fun drawFrame(st: SurfaceTexture) {
         val n = framesDrawn.incrementAndGet()
         if (n == 1L) Log.i(TAG, "GL 消费者第一帧到达")
-        st.updateTexImage()
         st.getTransformMatrix(texMat)
         EGL14.eglMakeCurrent(eglDisplay, encoderEgl, encoderEgl, eglContext)
         GLES20.glViewport(0, 0, width, height)
@@ -265,7 +292,11 @@ class AapGlVideoConsumer(
         val now = SystemClock.elapsedRealtime()
         if (now - lastGlStatsMs < 1_000L) return
         lastGlStatsMs = now
-        Log.i(TAG, "GL stats signaled=${framesSignaled.get()} drawn=${framesDrawn.get()}")
+        Log.i(
+            TAG,
+            "GL stats signaled=${framesSignaled.get()} drawn=${framesDrawn.get()} " +
+                "paced=${framesPaced.get()} target=${targetFps}fps",
+        )
     }
 
     private fun cleanup() {

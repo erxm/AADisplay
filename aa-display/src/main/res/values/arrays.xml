@@ -58,4 +58,72 @@
         <item>1920x1080</item>
     </string-array>
 
+    <string-array name="aap_video_fps_keys">
+        <item>跟随车机首选</item>
+        <item>30 fps</item>
+        <item>60 fps</item>
+    </string-array>
+    <string-array name="aap_video_fps_values">
+        <item>auto</item>
+        <item>30</item>
+        <item>60</item>
+    </string-array>
+
+    <string-array name="aap_video_bitrate_keys">
+        <item>自动（按分辨率估算）</item>
+        <item>2 Mbps</item>
+        <item>4 Mbps</item>
+        <item>6 Mbps</item>
+        <item>8 Mbps</item>
+        <item>12 Mbps</item>
+    </string-array>
+    <string-array name="aap_video_bitrate_values">
+        <item>auto</item>
+        <item>2</item>
+        <item>4</item>
+        <item>6</item>
+        <item>8</item>
+        <item>12</item>
+    </string-array>
+
+    <string-array name="aap_video_profile_keys">
+        <item>兼容（Baseline，优先 Level 3.1）</item>
+        <item>画质（High，失败自动回退兼容）</item>
+    </string-array>
+    <string-array name="aap_video_profile_values">
+        <item>compat</item>
+        <item>quality</item>
+    </string-array>
+
+    <string-array name="aap_iframe_keys">
+        <item>1 秒（恢复最快）</item>
+        <item>2 秒</item>
+        <item>5 秒（省带宽）</item>
+    </string-array>
+    <string-array name="aap_iframe_values">
+        <item>1</item>
+        <item>2</item>
+        <item>5</item>
+    </string-array>
+
+    <string-array name="aap_density_keys">
+        <item>车机 density（默认）</item>
+        <item>车机 real_density</item>
+    </string-array>
+    <string-array name="aap_density_values">
+        <item>density</item>
+        <item>real</item>
+    </string-array>
+
+    <string-array name="aap_wireless_handshake_keys">
+        <item>自动（先内置，失败再适配器）</item>
+        <item>内置（标准手机顺序）</item>
+        <item>适配器（后装无线盒子）</item>
+    </string-array>
+    <string-array name="aap_wireless_handshake_values">
+        <item>auto</item>
+        <item>builtin</item>
+        <item>adapter</item>
+    </string-array>
+
 </resources>

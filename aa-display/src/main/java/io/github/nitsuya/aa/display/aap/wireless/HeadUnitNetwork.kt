@@ -144,15 +144,23 @@ internal class HeadUnitNetwork(
         }
         callback = cb
         log.i("wireless: requesting network \"${credentials.ssid}\" (${credentials.security}); Android may ask the user to approve")
-        connectivity.requestNetwork(request, cb, timeoutMs.toInt())
-        if (released) { // raced with release()
-            runCatching { connectivity.unregisterNetworkCallback(cb) }
-            return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
-        }
-        return try {
-            result.get(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
-        } catch (_: TimeoutException) {
-            JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "no address on \"${credentials.ssid}\" after ${timeoutMs / 1000} s")
+        // 只在本次请求期间批准；结果（成功/失败/超时）之后立刻撤销，
+        // 不把“已批准”永久留给后续请求，也不改车机/系统 Wi-Fi 配置。
+        val approved = WifiApproval.approve(context)
+        if (approved) log.i("wireless: request pre-approved through root, dialog should be skipped")
+        try {
+            connectivity.requestNetwork(request, cb, timeoutMs.toInt())
+            if (released) { // raced with release()
+                runCatching { connectivity.unregisterNetworkCallback(cb) }
+                return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
+            }
+            return try {
+                result.get(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "no address on \"${credentials.ssid}\" after ${timeoutMs / 1000} s")
+            }
+        } finally {
+            if (approved) WifiApproval.revoke(context)
         }
     }
 

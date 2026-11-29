@@ -108,6 +108,22 @@ object CoreManager : ICoreManager, DeathRecipient {
         remote.onExternalDisplayAttached(displayId, width, height, densityDpi, listener)
     }
 
+    override fun onCreateAapDisplay(
+        width: Int,
+        height: Int,
+        densityDpi: Int,
+        surface: Surface?,
+        listener: IVirtualDisplayCreatedListener,
+    ) {
+        val remote = getService()
+        if (remote == null) {
+            Log.e(TAG, "onCreateAapDisplay skipped; service unavailable: ${width}x$height,$densityDpi")
+            return
+        }
+        Log.i(TAG, "onCreateAapDisplay: ${width}x$height,$densityDpi surface=${surface != null}")
+        remote.onCreateAapDisplay(width, height, densityDpi, surface, listener)
+    }
+
     override fun setDisplaySurface(surface: Surface?) {
         val remote = getService()
         if (remote == null) {
@@ -157,6 +173,9 @@ object CoreManager : ICoreManager, DeathRecipient {
     override fun pressKey(action: Int) {
         getService()?.pressKey(action)
     }
+
+    override fun connectBluetoothProfiles(address: String): Boolean =
+        getService()?.connectBluetoothProfiles(address) ?: false
 
     override fun touch(motionEvent: MotionEvent) {
         getService()?.touch(motionEvent)

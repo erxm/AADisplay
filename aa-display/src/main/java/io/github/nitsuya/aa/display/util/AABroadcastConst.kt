@@ -29,5 +29,13 @@ interface AABroadcastConst {
          */
         val ACTION_AUDIT = "aa.display.action.ROUTE_AUDIT"
         val EXTRA_AUDIT_LINE = "aa.display.extra.AUDIT_LINE"
+
+        /**
+         * gearhead 钩子 → 模块 App：抓到的 AA 手机 instance_id（WPP/AAP 的
+         * device_serial / phone_info.device_id）。App 用它作为 AAP 身份，避免车机
+         * 把模块当成一台新手机。接收器与审计行共用发送方校验。
+         */
+        val ACTION_AA_INSTANCE_ID = "aa.display.action.AA_INSTANCE_ID"
+        val EXTRA_AA_INSTANCE_ID = "aa.display.extra.AA_INSTANCE_ID"
     }
 }

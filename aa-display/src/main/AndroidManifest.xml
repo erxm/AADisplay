@@ -58,6 +58,11 @@
         android:required="false" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <!-- 车机 Wi-Fi 加入前要读 WifiManager.isWifiEnabled()，缺 ACCESS_WIFI_STATE 会直接 SecurityException -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- registerNetworkCallback / getLinkProperties 需要 ACCESS_NETWORK_STATE -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
@@ -150,16 +155,29 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice|dataSync" />
         <!--
-            车机蓝牙连上时把 AAP 服务拉起来。ACL_CONNECTED / ACTION_UUID 仍会送到
-            manifest receiver（见 WirelessAutoStarter 的注释），是重启后 AAP 自启的唯一入口。
-            exported=false：只接受系统蓝牙栈的广播。
+            车机蓝牙连上时把 AAP 服务拉起来。和 Android Auto 原版一样监听 ACL / SDP UUID /
+            HFP / A2DP / 蓝牙开关，是重启后 AAP 自启的 manifest 入口。
+            exported=true：蓝牙广播的发送方是 com.android.bluetooth（独立 uid），
+            exported=false 会把它挡掉；这些 action 本身是受保护广播，第三方发不出来。
         -->
         <receiver
             android:name=".aap.AapAutoStartReceiver"
-            android:exported="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
                 <action android:name="android.bluetooth.device.action.UUID" />
+                <action android:name="android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" />
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
+                <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- 覆盖安装会 force-stop App 和 root keeper；装完自动把常驻守护同步回来，
+             不必等用户打开 App 或下一次车机 ACL。 -->
+        <receiver
+            android:name=".aap.AapPackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
         <!-- gearhead 钩子 → App 审计行（onReceive 里校验发送方 UID） -->

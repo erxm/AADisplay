@@ -14,7 +14,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = 3033
-        versionName = "0.24#18.1-e19"
+        versionName = "0.24#18.1-e5"
         buildConfigField("long", "BUILD_TIME", buildTime.toString())
     }
 

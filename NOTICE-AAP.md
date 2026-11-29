@@ -51,7 +51,7 @@
 | 项目 | AARE（Android Auto Reverse Engineering） |
 | 仓库 | https://github.com/prototux/AARE |
 | 模块 | `aap`（手机侧 AAP 协议栈） |
-| 版本 | 上游 `main` @ `5ac79ba`（v1.3.0 时代），已 vendored 至 `vendor/aare-aap` |
+| 版本 | 上游 tag `v1.6.0`；同步自 lagXkjy/AADisplay `AADisplay-Split-Lite-Carplay` @ `3f96511`，vendored 至 `vendor/aare-aap` |
 | 许可 | GPL-3.0-or-later（`vendor/aare-aap/LICENSE`） |
 | 说明 | `vendor/aare-aap/NOTICE.md`、`vendor/aare-aap/README.md` |
 

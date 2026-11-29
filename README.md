@@ -39,10 +39,10 @@ AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://githu
 在 AAP 路线下，虚拟屏由模块 App 创建（Route B），system_server 仅负责任务托管、
 输入注入、镜像与手机端悬浮窗；原版路线的建屏 / 销毁路径保持不变。
 
-### 设备内审计（e6+）
+### 设备内审计
 
-车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。e6 起关键步骤写到设备内，
-e7 起可在 App 内直接查看：
+车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。关键步骤写到设备内，
+并可在 App 内直接查看：
 
 - 设置 →「诊断日志」→ **记录路线日志**（默认开）
 - 设置 →「诊断日志」→ **查看日志**（刷新 / 复制 / 清空）
@@ -58,10 +58,10 @@ e7 起可在 App 内直接查看：
 
 下车后 USB 连上直接 `adb pull` 即可，不需要远程 adb 一直在线。
 
-### Root 常驻守护（e8+）
+### Root 常驻守护
 
 HyperOS 会拦后台广播冷启动 App（`Unable to launch app ... for broadcast`），
-manifest 蓝牙接收器在 App 已死/被冻结时不可靠。e8 起可在
+manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 设置 →「诊断日志」→ **Root 常驻守护**（默认开）用 root 部署 keeper：
 
 - 脚本：`/data/adb/aadisplay/aap-keeper.sh`
@@ -108,7 +108,7 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。e8 起可在
 - [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) @ `1886f69`：AAP 直连思路与无线连接实现
   （蓝牙 ACL → WPP → 车机热点 → TCP AAP）的主要来源，本项目受其启发并做裁剪；
 - [prototux/AARE](https://github.com/prototux/AARE)（`aap` 模块，GPL-3.0-or-later，
-  pinned `main@5ac79ba`，vendored 于 [`vendor/aare-aap`](vendor/aare-aap)）；
+  pinned `v1.6.0`，vendored 于 [`vendor/aare-aap`](vendor/aare-aap)）；
 - [opencardev/aasdk](https://github.com/opencardev/aasdk)（AAP protobuf 定义，GPL-3.0-or-later）。
 
 本仓库整体按根目录 [LICENSE](LICENSE)（GPL-3.0）分发。
@@ -149,7 +149,7 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。e8 起可在
 
 ## 测试环境
 
-当前版本 `0.24#18.1-e19`（versionCode `3033`）。AA 18.1 锚点、路线仲裁、
+当前版本 `0.24#18.1-e5`（versionCode `3033`）。AA 18.1 锚点、路线仲裁、
 设备内审计与 root keeper 已在设备上运行/静态验证；真实车机无线 AAP 连接仍待复测。
 以下为已验证的运行环境：
 

@@ -84,6 +84,19 @@ object HookAuditLog {
         return value
     }
 
+    /** 把 AA 的 instance_id 发给模块 App（不节流：一个车机连接只抓一次）。 */
+    fun sendInstanceId(id: String) {
+        val ctx = context ?: return
+        runCatching {
+            ctx.sendBroadcast(
+                Intent(AABroadcastConst.ACTION_AA_INSTANCE_ID).apply {
+                    setPackage(BuildConfig.APPLICATION_ID)
+                    putExtra(AABroadcastConst.EXTRA_AA_INSTANCE_ID, id)
+                }
+            )
+        }.onFailure { Log.w(TAG, "instance id broadcast failed", it) }
+    }
+
     fun log(message: String) {
         if (!isEnabled()) return
         val line = synchronized(lock) {

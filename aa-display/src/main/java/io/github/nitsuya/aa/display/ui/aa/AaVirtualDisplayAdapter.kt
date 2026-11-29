@@ -222,7 +222,11 @@ class AaVirtualDisplayAdapter(
             Instances.iWindowManager.setDisplayImePolicy(mDisplayId, imePolicy)
         }.onFailure { log(TAG, "setDisplayImePolicy failed: ${it.message}") }
         runCatching {
-            Instances.iWindowManager.setShouldShowWithInsecureKeyguard(mDisplayId, false)
+            // 原版 VD 有 ALWAYS_UNLOCKED，锁屏时仍可显示；AAP 外接屏由 App uid 创建，
+            // ALWAYS_UNLOCKED 会被系统剥掉，只能显式允许它在 insecure keyguard 上显示。
+            // 否则手机会锁屏时 AAP 虚拟屏被隐藏，编码器一直 0 帧（2026-11-29 实测）。
+            // setShouldShowSystemDecors(false) 已单独设置，锁屏时钟不会被画到车机屏。
+            Instances.iWindowManager.setShouldShowWithInsecureKeyguard(mDisplayId, mExternalOwned)
         }.onFailure { log(TAG, "setShouldShowWithInsecureKeyguard failed: ${it.message}") }
         runCatching {
             Instances.iWindowManager.setShouldShowSystemDecors(mDisplayId, false)

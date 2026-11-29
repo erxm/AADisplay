@@ -2,6 +2,7 @@ package io.github.nitsuya.aa.display.xposed
 
 import android.annotation.SuppressLint
 import android.app.*
+import android.bluetooth.*
 import android.content.*
 import android.os.*
 import android.view.*
@@ -622,6 +623,18 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
         )
     }
 
+    /**
+     * AAP 路线 A：system_server 建 VD。App 只提供 GL surface。
+     * 与 legacy 建屏共用 [launchDisplayAttach]，因此保留 TRUSTED/OWN_DISPLAY_GROUP/ALWAYS_UNLOCKED，
+     * 手机锁屏/Doze 时车机画面仍能继续。
+     */
+    override fun onCreateAapDisplay(width: Int, height: Int, densityDpi: Int, surface: Surface?, listener: IVirtualDisplayCreatedListener) {
+        launchDisplayAttach(
+            width, height, densityDpi, surface, Display.INVALID_DISPLAY,
+            legacyPath = false, listener = listener, entry = "onCreateAapDisplay",
+        )
+    }
+
     private fun launchDisplayAttach(
         width: Int, height: Int, densityDpi: Int,
         surface: Surface?, externalDisplayId: Int,
@@ -940,6 +953,70 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
         safeIoScope.launch {
             mAaVirtualDisplayAdapter?.onPressKey(action)
         }
+    }
+
+    /**
+     * AAP 无线：车机不主动回连时，由 system_server 侧发起 HFP 连接，把 ACL 拉起来。
+     * 普通 App 没有 BluetoothHeadset.connect 权限；这里运行在 system_server，反射调用隐藏 API。
+     * 只接受已配对地址；连接结果异步，调用方轮询 isConnected 后继续 RFCOMM/WPP。
+     */
+    override fun connectBluetoothProfiles(address: String): Boolean {
+        val ctx = runCatching { systemContext }.getOrNull() ?: run {
+            log(TAG, "BT profile connect: system context unavailable ($address)")
+            return false
+        }
+        val adapter = runCatching {
+            ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        }.getOrNull()
+        if (adapter == null || !adapter.isEnabled) {
+            log(TAG, "BT profile connect: adapter unavailable/off ($address)")
+            return false
+        }
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull()
+        if (device == null) {
+            log(TAG, "BT profile connect: invalid address $address")
+            return false
+        }
+        val bonded = runCatching { device.bondState }.getOrDefault(BluetoothDevice.BOND_NONE) ==
+            BluetoothDevice.BOND_BONDED
+        if (!bonded) {
+            log(TAG, "BT profile connect: ${device.address} not bonded")
+            return false
+        }
+        val alreadyConnected = runCatching {
+            BluetoothDevice::class.java.getMethod("isConnected").invoke(device) as Boolean
+        }.getOrDefault(false)
+        if (alreadyConnected) {
+            log(TAG, "BT profile connect: ${device.address} already connected")
+            return true
+        }
+        val requested = runCatching {
+            adapter.getProfileProxy(ctx, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                    try {
+                        if (profile != BluetoothProfile.HEADSET) return
+                        val ok = runCatching {
+                            BluetoothHeadset::class.java
+                                .getMethod("connect", BluetoothDevice::class.java)
+                                .invoke(proxy, device) as Boolean
+                        }.onFailure {
+                            log(TAG, "BT profile connect: BluetoothHeadset.connect(${device.address}) failed", it)
+                        }.getOrDefault(false)
+                        log(TAG, "BT profile connect: BluetoothHeadset.connect(${device.address}) -> $ok")
+                    } finally {
+                        runCatching { adapter.closeProfileProxy(profile, proxy) }
+                    }
+                }
+
+                override fun onServiceDisconnected(profile: Int) {
+                    log(TAG, "BT profile disconnect: ${device.address} profile=$profile")
+                }
+            }, BluetoothProfile.HEADSET)
+        }.onFailure {
+            log(TAG, "BT profile connect: getProfileProxy(${device.address}) failed", it)
+        }.getOrDefault(false)
+        log(TAG, "BT profile connect: ${device.address} requested=$requested")
+        return requested
     }
 
     override fun touch(event: MotionEvent) {

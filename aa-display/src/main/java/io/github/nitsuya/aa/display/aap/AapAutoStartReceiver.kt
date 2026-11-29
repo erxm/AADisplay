@@ -1,6 +1,10 @@
 package io.github.nitsuya.aa.display.aap
 
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,6 +24,12 @@ import io.github.nitsuya.aa.display.util.RouteAuditLog
  * 手机重启/进程被清掉后，服务不会自己起来，于是车机连上时没人接 AAP，
  * Android Auto 就会把车机抢走。manifest 接收器补上这第一个边沿：
  * ACL_CONNECTED / ACTION_UUID 是少数仍会送到 manifest receiver 的隐式广播。
+ *
+ * 和 Android Auto 原版对齐，同时监听：
+ * - HFP / A2DP CONNECTION_STATE_CHANGED：有的车机先起 HFP，ACL 广播可能晚到或被 OEM 吞掉；
+ * - BluetoothAdapter.STATE_CHANGED：蓝牙打开时主动开始等车/探测已配对车机。
+ * 这些广播由蓝牙栈（uid 1002）发送，不是 system uid；manifest 的 exported=false
+ * 会把它们挡掉，所以 manifest receiver 必须是 exported=true（action 本身是受保护广播）。
  *
  * 另外在 [Application] 里注册同一套逻辑的动态接收器：
  * - App 进程活着时，即使 OEM 拦了 manifest 蓝牙广播，也还有一次机会；
@@ -53,9 +63,7 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                         if (c != null && i != null) handle(c, i, source = "dynamic")
                     }
                 }
-                val filter = IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED).apply {
-                    addAction(BluetoothDevice.ACTION_UUID)
-                }
+                val filter = IntentFilter().apply { ACTIONS.forEach(::addAction) }
                 ContextCompat.registerReceiver(
                     appContext,
                     receiver,
@@ -69,9 +77,7 @@ class AapAutoStartReceiver : BroadcastReceiver() {
 
         fun handle(context: Context, intent: Intent, source: String) {
             val action = intent.action ?: return
-            if (action != BluetoothDevice.ACTION_ACL_CONNECTED && action != BluetoothDevice.ACTION_UUID) {
-                return
-            }
+            if (action !in ACTIONS) return
             RouteAuditLog.install(context)
             RouteAuditLog.log("receiver[$source] action=$action")
 
@@ -92,6 +98,15 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                 return
             }
 
+            // 蓝牙刚打开：没有 device extra。拉起服务，让它扫描已配对车机并等待 ACL。
+            if (action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)
+                RouteAuditLog.log("receiver[$source] adapter state=$state")
+                if (state != BluetoothAdapter.STATE_ON) return
+                startService(context, null, source)
+                return
+            }
+
             val device = IntentCompat.getParcelableExtra(
                 intent,
                 BluetoothDevice.EXTRA_DEVICE,
@@ -109,16 +124,14 @@ class AapAutoStartReceiver : BroadcastReceiver() {
 
             val headUnit = when (action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                    val cached = runCatching { WirelessConnector.isHeadUnit(device) }.getOrDefault(false)
-                    if (!cached) {
+                    if (!isKnownHeadUnit(context, device)) {
                         // 配对缓存里没有 AA 服务：主动查 SDP，结果会以 ACTION_UUID 回来。
-                        val requested = runCatching { device.fetchUuidsWithSdp() }.getOrDefault(false)
-                        RouteAuditLog.log("receiver[$source] cached UUID has no AA; fetchUuidsWithSdp=$requested")
+                        querySdpOnce(device, source)
                         return
                     }
                     true
                 }
-                else -> {
+                BluetoothDevice.ACTION_UUID -> {
                     val uuids = IntentCompat.getParcelableArrayExtra(
                         intent,
                         BluetoothDevice.EXTRA_UUID,
@@ -132,12 +145,60 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                     )
                     matched
                 }
+                BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
+                BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
+                    // 原版 AA 也监听 HFP/A2DP：有的车机先起 profile，ACL 广播可能晚到。
+                    val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                    RouteAuditLog.log("receiver[$source] profile state=$state")
+                    if (state != BluetoothProfile.STATE_CONNECTED &&
+                        state != BluetoothProfile.STATE_CONNECTING
+                    ) {
+                        return
+                    }
+                    // CONNECTING 时原版还要求 ACL 已连接，避免配对的耳机/手表误触发。
+                    if (state == BluetoothProfile.STATE_CONNECTING && !isAclConnected(device)) {
+                        RouteAuditLog.log("receiver[$source] ignored: profile connecting but ACL down")
+                        return
+                    }
+                    if (!isKnownHeadUnit(context, device)) {
+                        querySdpOnce(device, source)
+                        return
+                    }
+                    true
+                }
+                else -> false
             }
             if (!headUnit) {
                 RouteAuditLog.log("receiver[$source] ignored: not an AA head unit")
                 return
             }
+            AapHeadUnitMemory.remember(context, device.address)
+            startService(context, device, source)
+        }
 
+        /** 已缓存 AA UUID，或之前成功连过（SDP 缓存可能被系统清掉）。 */
+        private fun isKnownHeadUnit(context: Context, device: BluetoothDevice): Boolean =
+            runCatching { WirelessConnector.isHeadUnit(device) }.getOrDefault(false) ||
+                device.address.equals(AapHeadUnitMemory.address(context), ignoreCase = true)
+
+        /** 每个进程只对同一设备做一次 SDP，避免车机原生 HFP/A2DP 反复触发扫描。 */
+        private fun querySdpOnce(device: BluetoothDevice, source: String) {
+            if (!sdpQueried.add(device.address)) {
+                RouteAuditLog.log("receiver[$source] SDP already requested for ${device.address}; skip")
+                return
+            }
+            val requested = runCatching { device.fetchUuidsWithSdp() }.getOrDefault(false)
+            RouteAuditLog.log(
+                "receiver[$source] cached UUID has no AA; fetchUuidsWithSdp=$requested"
+            )
+        }
+
+        /** 原版 AA 对 CONNECTING 状态会额外确认 ACL；隐藏 API 不可用时退回只处理 CONNECTED。 */
+        private fun isAclConnected(device: BluetoothDevice): Boolean = runCatching {
+            BluetoothDevice::class.java.getMethod("isConnected").invoke(device) as Boolean
+        }.getOrDefault(false)
+
+        private fun startService(context: Context, device: BluetoothDevice?, source: String) {
             // manifest 与 dynamic 可能同时收到同一条广播；只允许其中一次真正拉起服务。
             val now = SystemClock.elapsedRealtime()
             if (now - lastStartAt < DUPLICATE_START_WINDOW_MS) {
@@ -148,10 +209,11 @@ class AapAutoStartReceiver : BroadcastReceiver() {
 
             val service = Intent(context, AapEgressService::class.java)
                 .setAction(AapConsts.ACTION_START_WIRELESS)
-                .putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+            if (device != null) service.putExtra(BluetoothDevice.EXTRA_DEVICE, device)
             val result = runCatching { ContextCompat.startForegroundService(context, service) }
             RouteAuditLog.log(
-                "receiver[$source] start AAP service ok=${result.isSuccess} err=${result.exceptionOrNull()}"
+                "receiver[$source] start AAP service device=${device?.address ?: "auto"} " +
+                    "ok=${result.isSuccess} err=${result.exceptionOrNull()}"
             )
             result.onFailure { Log.w(TAG, "start AAP foreground service failed", it) }
             if (result.isSuccess) {
@@ -160,5 +222,15 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                 AapRootKeeper.sync(context)
             }
         }
+
+        private val ACTIONS = listOf(
+            BluetoothDevice.ACTION_ACL_CONNECTED,
+            BluetoothDevice.ACTION_UUID,
+            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
+            BluetoothAdapter.ACTION_STATE_CHANGED,
+        )
+
+        private val sdpQueried = java.util.Collections.synchronizedSet(HashSet<String>())
     }
 }

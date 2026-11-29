@@ -33,6 +33,7 @@ import net.prototux.aare.aap.AapLog
 import net.prototux.aare.aap.AapSession
 import net.prototux.aare.aap.PhoneDescription
 import net.prototux.aare.aap.ServiceChannel
+import net.prototux.aare.aap.SessionOptions
 import net.prototux.aare.aap.Transport
 import net.prototux.aare.aap.channels.InputChannel
 import net.prototux.aare.aap.channels.VideoChannel
@@ -47,6 +48,12 @@ import net.prototux.aare.aap.channels.VideoChannel
 object AapEgress {
 
     private const val TAG = AapConsts.TAG
+
+    private const val ADAPTIVE_INTERVAL_MS = 2_000L
+    private const val WATCHDOG_INTERVAL_MS = 3_000L
+    /** 3s × 4 = 12s 无新帧才判定停滞。 */
+    private const val WATCHDOG_STALL_TICKS = 4
+    private const val RECOVERY_COOLDOWN_MS = 30_000L
 
     private val log = object : AapLog {
         override fun i(msg: String) {
@@ -102,6 +109,30 @@ object AapEgress {
 
     @Volatile
     private var videoHeight = AapConsts.FALLBACK_HEIGHT
+
+    /** 本次视频管线的码率上限（自适应从该值往下调）。 */
+    @Volatile
+    private var bitrateCap = 0
+
+    /** 是否启用基于 AARE 拥塞统计的码率自适应（仅码率=auto 时）。 */
+    @Volatile
+    private var adaptiveEnabled = false
+
+    private var adaptiveCurrentBitrate = 0
+    private var adaptiveLastDrops = 0L
+    private var adaptiveStableTicks = 0
+
+    /** 视频停滞看门狗：帧数连续多轮不变且最近有用户输入时才重建，避免误判静态画面。 */
+    private var watchdogLastFrames = -1L
+    private var watchdogStallTicks = 0
+    @Volatile
+    private var lastRecoveryAtMs = 0L
+    @Volatile
+    private var recoveryInFlight = false
+
+    /** 最近一次车机输入（触摸/按键/旋钮）。 */
+    @Volatile
+    private var lastInputAtMs = 0L
 
     val isRunning: Boolean get() = session != null
 
@@ -205,11 +236,9 @@ object AapEgress {
                     return@postDelayed
                 }
                 if (framesAtSleep in 1..after) {
-                    Log.w(TAG, "唤醒后视频停滞（frames=$before，入睡时=$framesAtSleep），重建视频管线（保留悬浮窗）")
-                    Thread({
-                        runCatching { startVideo(config, keepPhoneWindows = true) }
-                            .onFailure { Log.e(TAG, "唤醒后重建视频失败", it) }
-                    }, "aap-wake-recover").start()
+                    tryRecoverVideo(
+                        "唤醒后视频停滞（frames=$before，入睡时=$framesAtSleep）",
+                    )
                 } else {
                     Log.i(TAG, "唤醒后暂无新帧（frames=$before，入睡时=$framesAtSleep）——管线未热身，不重建")
                 }
@@ -217,6 +246,137 @@ object AapEgress {
                 Log.i(TAG, "唤醒后视频正常（frames=$before->$after）")
             }
         }, 4000L)
+    }
+
+    // ------------------------------------------------------------ 自适应码率
+
+    private val adaptiveTick = object : Runnable {
+        override fun run() {
+            val enc = encoder
+            val channel = videoChannel
+            if (!adaptiveEnabled || enc == null || channel == null || session == null) return
+            val drops = channel.congestionDrops
+            val pending = channel.pendingFrames
+            val ack = channel.ackLatencyMs
+            val congested = drops > adaptiveLastDrops || pending >= 4 || ack > 250
+            if (congested) {
+                val next = (adaptiveCurrentBitrate * 0.85).toInt().coerceAtLeast(1_000_000)
+                if (next < adaptiveCurrentBitrate) {
+                    adaptiveCurrentBitrate = next
+                    enc.setBitrate(next)
+                    enc.requestKeyFrame()
+                    Log.w(
+                        TAG,
+                        "自适应码率下调至 ${next / 1_000_000.0}Mbps（drops=$drops pending=$pending ack=${ack}ms）",
+                    )
+                }
+                adaptiveStableTicks = 0
+            } else if (adaptiveCurrentBitrate < bitrateCap) {
+                adaptiveStableTicks++
+                if (adaptiveStableTicks >= 5) {
+                    val next = (adaptiveCurrentBitrate * 1.10).toInt().coerceAtMost(bitrateCap)
+                    if (next > adaptiveCurrentBitrate) {
+                        adaptiveCurrentBitrate = next
+                        enc.setBitrate(next)
+                        Log.i(
+                            TAG,
+                            "自适应码率恢复到 ${next / 1_000_000.0}Mbps（上限 ${bitrateCap / 1_000_000.0}）",
+                        )
+                    }
+                    adaptiveStableTicks = 0
+                }
+            }
+            adaptiveLastDrops = drops
+            if (session != null && encoder != null) mainHandler.postDelayed(this, ADAPTIVE_INTERVAL_MS)
+        }
+    }
+
+    private fun startAdaptiveBitrate() {
+        mainHandler.removeCallbacks(adaptiveTick)
+        if (!adaptiveEnabled) return
+        adaptiveCurrentBitrate = bitrateCap
+        adaptiveLastDrops = videoChannel?.congestionDrops ?: 0L
+        adaptiveStableTicks = 0
+        Log.i(TAG, "自适应码率启用：起始=上限=${bitrateCap / 1_000_000.0}Mbps")
+        mainHandler.postDelayed(adaptiveTick, ADAPTIVE_INTERVAL_MS)
+    }
+
+    private fun stopAdaptiveBitrate() {
+        mainHandler.removeCallbacks(adaptiveTick)
+    }
+
+    // ------------------------------------------------------------ 视频停滞看门狗
+
+    /**
+     * 静态画面本来就不会出帧，直接按“N 秒无新帧”重建会误伤。这里要求同时满足：
+     * 最近 8 秒有车机输入（用户正在操作但画面不动），或 AARE 发送队列有积压（帧产出了但发不出去）。
+     */
+    private val watchdogTick = object : Runnable {
+        override fun run() {
+            val enc = encoder ?: return
+            if (session == null) return
+            val ctx = appContext ?: return
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+            if (pm?.isInteractive != true || km?.isKeyguardLocked == true) {
+                watchdogLastFrames = -1
+                watchdogStallTicks = 0
+                mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+                return
+            }
+            val frames = enc.framesEmitted()
+            if (watchdogLastFrames < 0) {
+                watchdogLastFrames = frames
+                watchdogStallTicks = 0
+            } else if (frames == watchdogLastFrames) {
+                watchdogStallTicks++
+                val inputRecent = SystemClock.elapsedRealtime() - lastInputAtMs < 8_000L
+                val pending = videoChannel?.pendingFrames ?: 0
+                if (watchdogStallTicks >= WATCHDOG_STALL_TICKS &&
+                    watchdogLastFrames > 0 && (inputRecent || pending > 0)
+                ) {
+                    tryRecoverVideo(
+                        "看门狗：${watchdogStallTicks * (WATCHDOG_INTERVAL_MS / 1000)}s 无新帧" +
+                            "（frames=$frames pending=$pending inputRecent=$inputRecent）",
+                    )
+                }
+            } else {
+                watchdogLastFrames = frames
+                watchdogStallTicks = 0
+            }
+            if (session != null && encoder != null) mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+        }
+    }
+
+    private fun startStallWatchdog() {
+        mainHandler.removeCallbacks(watchdogTick)
+        watchdogLastFrames = -1
+        watchdogStallTicks = 0
+        mainHandler.postDelayed(watchdogTick, 4_000L)
+    }
+
+    private fun stopStallWatchdog() {
+        mainHandler.removeCallbacks(watchdogTick)
+        watchdogLastFrames = -1
+        watchdogStallTicks = 0
+    }
+
+    private fun tryRecoverVideo(reason: String) {
+        val config = lastVideoConfig ?: return
+        if (session == null || recoveryInFlight) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRecoveryAtMs < RECOVERY_COOLDOWN_MS) {
+            Log.i(TAG, "$reason；距离上次重建不足 ${RECOVERY_COOLDOWN_MS / 1000}s，跳过")
+            return
+        }
+        lastRecoveryAtMs = now
+        recoveryInFlight = true
+        Log.w(TAG, "$reason，重建视频管线（保留悬浮窗）")
+        Thread({
+            runCatching { startVideo(config, keepPhoneWindows = true) }
+                .onFailure { Log.e(TAG, "视频重建失败", it) }
+            recoveryInFlight = false
+        }, "aap-stall-recover").start()
     }
 
     // ------------------------------------------------------------ 延迟销毁
@@ -279,7 +439,7 @@ object AapEgress {
 
 
     @Synchronized
-    fun start(context: Context, transport: Transport) {
+    fun start(context: Context, transport: Transport, echoHeadUnitVersion: Boolean = false) {
         if (session != null) {
             Log.i(TAG, "已有连接，忽略重复启动")
             return
@@ -292,8 +452,9 @@ object AapEgress {
             Log.w(TAG, "AAP 证书两周内到期——请在密钥管理里更新（在线下载或重抽），否则车机会拒签")
         }
         val phone = PhoneDescription(
-            deviceName = "AADisplay local",
-            label = "AADisplay local",
+            deviceName = AapInstance.deviceName(context),
+            label = "Android",
+            instanceId = AapInstance.id(context),
         )
         val callbacks = object : AapSession.Callbacks {
             override fun onServiceDiscovery(
@@ -336,7 +497,12 @@ object AapEgress {
         val appCtx = context.applicationContext
         this.appContext = appCtx
         registerScreenReceiver(appCtx)
-        val s = AapSession(transport, identity, phone, callbacks, log)
+        // Adapter handshake: answer the AAP version request with the head unit's own version,
+        // as the official phone does for aftermarket wireless boxes (AARE #252).
+        val s = AapSession(
+            transport, identity, phone, callbacks, log,
+            SessionOptions(echoHeadUnitVersion = echoHeadUnitVersion),
+        )
         session = s
         s.start()
         Log.i(TAG, "AAP 会话开始于 ${transport.name}")
@@ -344,10 +510,12 @@ object AapEgress {
 
     @Synchronized
     fun stop() {
-        val s = session ?: return
+        val s = session
         session = null
-        runCatching { s.stop() }
+        runCatching { s?.stop() }
         // 显式停止（服务销毁/用户关闭）不等倒计时：立刻拆干净。
+        // 会话已经断开、只剩延迟销毁倒计时时，s 为 null 也必须走这一步，
+        // 否则服务销毁后倒计时/屏幕接收器还会留着。
         teardownNow("stop()")
         transport?.close()
         transport = null
@@ -402,6 +570,48 @@ object AapEgress {
         )
     }.getOrNull()?.takeIf { it > 50 }
 
+    private fun configPrefs(): android.content.SharedPreferences? =
+        appContext?.let { SharedPreferencesAccess.openForHooks(it, AADisplayConfig.ConfigName) }
+
+    /** 用户帧率偏好（30/60）；auto 或非法值返回 null。 */
+    private fun fpsPreference(): Int? = runCatching {
+        AADisplayConfig.AapVideoFps.get(configPrefs())?.toIntOrNull()?.takeIf { it == 30 || it == 60 }
+    }.getOrNull()
+
+    /** 用户固定码率（Mbps）；auto/非法值返回 null。 */
+    private fun configuredBitrateMbps(): Int? = runCatching {
+        AADisplayConfig.AapVideoBitrate.get(configPrefs())?.toIntOrNull()?.takeIf { it > 0 }
+    }.getOrNull()
+
+    /** 自动码率按约 0.1bpp 估算，1080p60 封顶 16Mbps。 */
+    private fun bitrateFor(width: Int, height: Int, fps: Int): Int {
+        configuredBitrateMbps()?.let { return it * 1_000_000 }
+        return (width.toLong() * height * fps / 10)
+            .coerceIn(1_000_000L, 16_000_000L)
+            .toInt()
+    }
+
+    private fun iframeSeconds(): Int = runCatching {
+        AADisplayConfig.AapIFrameInterval.get(configPrefs())?.toIntOrNull()?.coerceIn(1, 10)
+    }.getOrNull() ?: 1
+
+    private fun qualityProfile(): Boolean = runCatching {
+        AADisplayConfig.AapVideoProfile.get(configPrefs()) == "quality"
+    }.getOrDefault(false)
+
+    private fun lowLatencyEncode(): Boolean = runCatching {
+        AADisplayConfig.AapLowLatencyEncode.get(configPrefs())
+    }.getOrDefault(false)
+
+    private fun adaptiveBitrateEnabled(): Boolean = runCatching {
+        // 固定码率时不做自适应（用户明确指定了上限/值）。
+        configuredBitrateMbps() == null && AADisplayConfig.AapAdaptiveBitrate.get(configPrefs())
+    }.getOrDefault(false)
+
+    private fun useRealDensity(): Boolean = runCatching {
+        AADisplayConfig.AapDensitySource.get(configPrefs()) == "real"
+    }.getOrDefault(false)
+
     private fun hasEncoderFor(type: MediaCodecType): Boolean {
         val mime = mimeFor(type)
         return runCatching {
@@ -426,8 +636,17 @@ object AapEgress {
      */
     private fun buildChannels(response: ServiceDiscoveryResponse): List<ServiceChannel> {
         val channels = mutableListOf<ServiceChannel>()
-        val sinks = response.channelsList.filter {
+        val videoServices = response.channelsList.filter {
             it.hasMediaSinkService() && it.mediaSinkService.videoConfigsCount > 0
+        }
+        // 多屏车机会同时宣告主屏和仪表/副屏的 video sink；优先主屏（displayType 0），
+        // 没有主屏标记时才退回全部，避免把仪表屏当投屏目标。
+        val primary = videoServices.filter { it.mediaSinkService.displayType.number == 0 }
+        val sinks = if (primary.isNotEmpty()) primary else videoServices
+        if (videoServices.size > 1) {
+            Log.i(TAG, "车机视频服务 ${videoServices.size} 个（displayType=" +
+                videoServices.joinToString { "${it.mediaSinkService.displayType.number}" } +
+                "），使用 ${sinks.size} 个主屏候选")
         }
         if (sinks.isNotEmpty()) {
             // available_type 缺省是 AUDIO_PCM；视频服务没填时按 H.264 处理，
@@ -486,16 +705,28 @@ object AapEgress {
     private object VideoListener : VideoChannel.Listener {
         override fun chooseConfiguration(configs: List<VideoConfiguration>, preferred: List<Int>): Int {
             val maxPixels = AapEgress.maxResolutionPixels()
-            val allowed = if (maxPixels == null) {
-                configs.indices.toList()
-            } else {
-                configs.indices.filter { AapEgress.resolution(configs[it]).let { (w, h) -> w * h <= maxPixels } }
+            val fpsPref = AapEgress.fpsPreference()
+            fun area(index: Int): Int = AapEgress.resolution(configs[index]).let { (w, h) -> w * h }
+            val all = configs.indices.toList()
+            val capped = if (maxPixels == null) all else all.filter { area(it) <= maxPixels }
+            // 上限比车机所有配置都小时，选最小可用；不能回落到车机首选（可能是 4K）。
+            val resolutionPool = capped.ifEmpty {
+                all.minByOrNull { area(it) }?.let { listOf(it) } ?: all
             }
-            val pick = preferred.firstOrNull { it in allowed }
-                ?: allowed.maxByOrNull { AapEgress.resolution(configs[it]).let { (w, h) -> w * h } }
-                ?: preferred.firstOrNull { it in configs.indices }
-                ?: 0
-            Log.i(TAG, "选择视频配置 #$pick（最大分辨率=${maxPixels ?: "车机首选"}）")
+            val fpsPool = if (fpsPref != null) resolutionPool.filter { fpsOf(configs[it]) == fpsPref } else emptyList()
+            // 帧率偏好只在分辨率上限内做 best-effort；没有匹配时回到分辨率池。
+            val pool = fpsPool.ifEmpty { resolutionPool }
+            val pick = preferred.firstOrNull { it in pool }
+                ?: pool.maxByOrNull { area(it) }
+                ?: pool.first()
+            val note = buildString {
+                append("最大分辨率=")
+                append(maxPixels?.let { "${it / 1_000_000.0}MP" } ?: "车机首选")
+                append("，帧率偏好=")
+                append(fpsPref?.let { "${it}fps" } ?: "auto")
+                if (maxPixels != null && capped.isEmpty()) append("，无配置满足上限→最小可用")
+            }
+            Log.i(TAG, "选择视频配置 #$pick ${AapEgress.describe(configs[pick])}（$note）")
             return pick
         }
 
@@ -543,6 +774,7 @@ object AapEgress {
     private fun forwardTouch(timestampMs: Long, touch: TouchEvent) {
         val pointers = touch.pointerDataList
         if (pointers.isEmpty()) return
+        lastInputAtMs = SystemClock.elapsedRealtime()
         val actionIndex = touch.actionIndex.coerceIn(0, pointers.size - 1)
         val action = when (touch.action) {
             PointerAction.ACTION_DOWN -> MotionEvent.ACTION_DOWN
@@ -598,6 +830,7 @@ object AapEgress {
      * 就注入 down+up，所以只在按下时触发一次，抬起忽略（长按会退化成单击）。
      */
     private fun forwardKeys(event: AapKeyEvent) {
+        lastInputAtMs = SystemClock.elapsedRealtime()
         for (key in event.keysList) {
             if (!key.down) continue
             val keyCode = key.keycode.toInt()
@@ -618,6 +851,7 @@ object AapEgress {
         var delta = 0
         for (rel in event.dataList) delta += rel.delta
         if (delta == 0) return
+        lastInputAtMs = SystemClock.elapsedRealtime()
         // 车机旋钮向前一般是负 delta，对应列表向上。
         val keyCode = if (delta > 0) android.view.KeyEvent.KEYCODE_DPAD_DOWN else android.view.KeyEvent.KEYCODE_DPAD_UP
         Log.i(TAG, "车机旋钮：delta=$delta -> keycode=$keyCode")
@@ -653,11 +887,24 @@ object AapEgress {
         videoHeight = height
         val fps = fpsOf(config)
         val carDpi = if (config.density > 0) config.density.toInt() else AapConsts.FALLBACK_DPI
+        val realDpi = if (config.realDensity > 0) config.realDensity.toInt() else carDpi
+        val densityBase = if (useRealDensity()) realDpi else carDpi
         // 与原版路线共用「虚拟屏 DPI」；0/留空时跟随车机（AAP 默认行为）。
-        val dpi = virtualDisplayDpiOverride() ?: carDpi
-        if (dpi != carDpi) Log.i(TAG, "虚拟屏 DPI 覆盖：车机=$carDpi → $dpi")
-        // 约 0.1 bpp：800x480@30 约 1.2 Mbps，1280x720@30 约 2.8 Mbps，够车机小屏用。
-        val bitrate = (width * height * fps / 10).coerceIn(1_000_000, 8_000_000)
+        val dpi = virtualDisplayDpiOverride() ?: densityBase
+        Log.i(
+            TAG,
+            "车机密度：density=$carDpi real=$realDpi " +
+                "来源=${if (useRealDensity()) "real_density" else "density"} → 最终 dpi=$dpi",
+        )
+        val bitrate = bitrateFor(width, height, fps)
+        bitrateCap = bitrate
+        adaptiveEnabled = adaptiveBitrateEnabled()
+        Log.i(
+            TAG,
+            "AAP 视频参数：${width}x$height@$fps dpi=$dpi bitrate=${bitrate / 1_000_000.0}Mbps " +
+                "profile=${if (qualityProfile()) "high" else "baseline"} iframe=${iframeSeconds()}s " +
+                "lowLatency=${lowLatencyEncode()} adaptive=$adaptiveEnabled",
+        )
 
         val channel = videoChannel ?: return
         lastVideoConfig = config
@@ -725,6 +972,9 @@ object AapEgress {
             fps = fps,
             bitrate = bitrate,
             mime = mimeFor(videoCodecType),
+            qualityProfile = qualityProfile(),
+            iframeSeconds = iframeSeconds(),
+            lowLatency = lowLatencyEncode(),
             onCodecConfig = { data -> channel.sendCodecConfig(data, 0, data.size) },
             onFrame = { buf, offset, length, ptsUs, key ->
                 channel.sendFrame(buf, offset, length, ptsUs, key) { }
@@ -739,7 +989,7 @@ object AapEgress {
                 fallbackToH264("编码器启动失败")
                 return
             }
-        val gl = AapGlVideoConsumer(width, height, enc.inputSurface)
+        val gl = AapGlVideoConsumer(width, height, enc.inputSurface, targetFps = fps)
         try {
             gl.start()
             glConsumer = gl
@@ -758,48 +1008,17 @@ object AapEgress {
             encoder = null
             return
         }
-        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
-        // flags 矩阵实测（2026-11-21）：
-        //  - 带 PUBLIC(1)：bit5 被 sanitize 剥掉/或直接 IllegalArgumentException（public 屏禁止 SHOW_WHEN_LOCKED_INSECURE）；
-        //  - 去 PUBLIC 后 bit5 存活（DisplayDeviceInfo 出现 FLAG_CAN_SHOW_WITH_INSECURE_KEYGUARD）；
-        //  - bit12(ALWAYS_UNLOCKED) 任何组合下都被 sanitize 剥掉，App uid 留不住（legacy system_server VD 才有）。
-        // 超时熄屏由亮屏锁（keepScreenAwake）挡住。
-        val extFlags = 0x102A
-        Log.i(TAG, "App 自建虚拟屏 flags=0x${Integer.toHexString(extFlags)}")
-        val vd = runCatching {
-            dm.createVirtualDisplay(
-                "AADisplay-AAP-${System.currentTimeMillis()}",
-                width, height, dpi, glSurface, extFlags,
-            )
-        }.onFailure { Log.e(TAG, "App 自建虚拟屏失败", it) }.getOrNull()
-        if (vd == null) {
-            runCatching { gl.stop() }
-            runCatching { enc.stop() }
-            encoder = null
-            return
-        }
-        appVirtualDisplay = vd
-        val extId = vd.display.displayId
-        Log.i(TAG, "App 自建虚拟屏就绪 displayId=$extId ${width}x$height,$dpi")
-        // [A1] 管线建好了，但会话可能在这数秒窗口里结束——别把 displayId 报给死会话的宿主，
-        // 也不留一条没人消费的管线。按 stopStreamingVideo 同款顺序拆：先摘 surface、停 GL/编码器，再释放。
-        if (session == null) {
-            Log.w(TAG, "AAP 会话已不存在，立即释放刚建的自建虚拟屏")
-            appVirtualDisplay = null
-            runCatching { vd.surface = null }
-            runCatching { gl.stop() }
-            runCatching { enc.stop() }
-            encoder = null
-            runCatching { vd.release() }
-            return
-        }
-
-        // system_server 只接管这块外部屏的任务/输入/镜像与手机端 DisplayWindow。
-        CoreApi.onExternalDisplayAttached(extId, width, height, dpi, object : IVirtualDisplayCreatedListener.Stub() {
+        // 路线 A：由 system_server 建 VirtualDisplay（保留 ALWAYS_UNLOCKED）。
+        // App uid 自建 VD 无法脱离默认 display group，手机 Dozing 时会跟默认屏一起休眠；
+        // 这里只把 GL 消费者的 surface 交给 system_server，任务托管/输入/镜像仍由它负责。
+        Log.i(TAG, "路线 A：system_server 建 AAP 虚拟屏，App 提供 GL surface")
+        CoreApi.onCreateAapDisplay(width, height, dpi, glSurface, object : IVirtualDisplayCreatedListener.Stub() {
             override fun onAvailableDisplay(displayId: Int, create: Boolean) {
                 handleDisplayReady(displayId, create, width, height, dpi)
             }
         })
+        startAdaptiveBitrate()
+        startStallWatchdog()
     }
 
     @Synchronized
@@ -817,6 +1036,8 @@ object AapEgress {
      */
     @Synchronized
     private fun stopStreamingVideo() {
+        stopAdaptiveBitrate()
+        stopStallWatchdog()
         // 顺序很重要：先让虚拟屏摘掉输出面并释放，再停编码器。
         // 反过来会让虚拟屏攥着一个已被销毁 buffer 生产者的 surface，
         // SurfaceFlinger 合成线程会一直等帧，把整机拖死。

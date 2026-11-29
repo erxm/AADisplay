@@ -69,4 +69,18 @@ interface ICoreManager {
      * 避免它继续占用车机；门禁本身每次建屏都会实时读配置。末尾追加，保持 Stub ordinal 稳定。
      */
     oneway void notifyRouteChanged(String route);
+
+    /**
+     * AAP 无线：system_server 侧主动发起一次已配对车机的 HFP 连接。
+     * 车机蓝牙不主动回连时，先建立 ACL，AAP 服务随后才能 RFCOMM/WPP。
+     * 返回是否已把连接请求交给 BluetoothHeadset；结果异步，调用方再轮询 ACL。
+     */
+    boolean connectBluetoothProfiles(String address);
+
+    /**
+     * AAP 视频：由 system_server 创建虚拟屏（保留 ALWAYS_UNLOCKED），App 只提供
+     * GL 消费者的 surface。App uid 自建 VD 无法脱离默认 display group，Dozing 时
+     * 会跟着手机屏一起休眠；system_server 建屏才能锁屏继续出画。
+     */
+    void onCreateAapDisplay(int width, int height, int densityDpi, in Surface surface, IVirtualDisplayCreatedListener listener);
 }

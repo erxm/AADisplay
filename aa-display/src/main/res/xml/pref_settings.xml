@@ -2,10 +2,10 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <!-- ============ AAP 证书 ============ -->
+    <!-- ============ AAP 路线 ============ -->
     <PreferenceCategory
         app:key="CategoryAapCert"
-        app:title="@string/pref_category_aap_cert"
+        app:title="@string/pref_category_aap"
         app:iconSpaceReserved="false">
 
         <Preference
@@ -15,36 +15,39 @@
             app:summary="@string/pref_aap_cert_manage_summary"
             app:iconSpaceReserved="false" />
 
-    </PreferenceCategory>
-
-    <!-- ============ 应用投屏 ============ -->
-    <PreferenceCategory
-        app:key="CategoryAppProjection"
-        app:title="@string/pref_category_app_projection"
-        app:iconSpaceReserved="false">
-
+        <!-- 与证书同属 AAP 路线，放在一起 -->
         <rikka.material.preference.MaterialSwitchPreference
-            app:key="DisableWazeOnAa"
-            app:defaultValue="false"
-            app:title="@string/disable_waze_on_aa_title"
-            app:summary="@string/disable_waze_on_aa_summary"
-            app:iconSpaceReserved="false" />
-
-        <rikka.material.preference.MaterialSwitchPreference
-            app:key="DisableGoogleMapsOnAa"
-            app:defaultValue="false"
-            app:title="@string/disable_google_maps_on_aa_title"
-            app:summary="@string/disable_google_maps_on_aa_summary"
+            app:key="AapRootKeepAlive"
+            app:defaultValue="true"
+            app:title="@string/pref_root_keepalive_title"
+            app:summary="@string/pref_root_keepalive_summary"
             app:iconSpaceReserved="false" />
 
     </PreferenceCategory>
 
-    <!-- ============ 交互 ============ -->
+    <!-- ============ Shell 命令 ============ -->
     <PreferenceCategory
-        app:key="CategoryInteract"
-        app:title="@string/pref_category_interact"
+        app:key="CategoryShell"
+        app:title="@string/pref_category_shell"
         app:iconSpaceReserved="false">
 
+        <EditTextPreference
+            android:inputType="textMultiLine"
+            app:key="CreateVirtualDisplayBefore"
+            app:title="@string/pref_create_before_title"
+            app:dialogMessage="@string/pref_create_before_summary"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:inputType="textMultiLine"
+            app:key="DestroyVirtualDisplayAfter"
+            app:title="@string/pref_destroy_after_title"
+            app:dialogMessage="@string/pref_destroy_after_summary"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
+
+        <!-- 语音助手也是 shell 命令，和上面两条放在一起 -->
         <EditTextPreference
             android:inputType="text"
             app:singleLineTitle="true"
@@ -53,13 +56,6 @@
             app:title="@string/pref_voice_assist_shell_title"
             app:dialogMessage="@string/pref_voice_assist_shell_summary"
             app:useSimpleSummaryProvider="true"
-            app:iconSpaceReserved="false" />
-
-        <rikka.material.preference.MaterialSwitchPreference
-            app:key="ScreenOffReplaceLockScreen"
-            app:defaultValue="false"
-            app:title="@string/pref_screen_off_replace_lock_title"
-            app:summary="@string/pref_screen_off_replace_lock_summary"
             app:iconSpaceReserved="false" />
 
     </PreferenceCategory>
@@ -93,25 +89,40 @@
 
     </PreferenceCategory>
 
-    <!-- ============ Shell 命令 ============ -->
+    <!-- ============ 交互 ============ -->
     <PreferenceCategory
-        app:key="CategoryShell"
-        app:title="@string/pref_category_shell"
+        app:key="CategoryInteract"
+        app:title="@string/pref_category_interact"
+        app:iconSpaceReserved="false">
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="ScreenOffReplaceLockScreen"
+            app:defaultValue="false"
+            app:title="@string/pref_screen_off_replace_lock_title"
+            app:summary="@string/pref_screen_off_replace_lock_summary"
+            app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
+    <!-- ============ Android Auto 属性覆盖 ============ -->
+    <PreferenceCategory
+        app:key="CategoryAndroidAuto"
+        app:title="@string/pref_category_aa"
         app:iconSpaceReserved="false">
 
         <EditTextPreference
             android:inputType="textMultiLine"
-            app:key="CreateVirtualDisplayBefore"
-            app:title="@string/pref_create_before_title"
-            app:dialogMessage="@string/pref_create_before_summary"
+            app:key="ComGoogleAndroidProjectionGearheadProps"
+            app:title="@string/pref_gearhead_props_title"
+            app:dialogMessage="@string/pref_props_summary"
             app:useSimpleSummaryProvider="true"
             app:iconSpaceReserved="false" />
 
         <EditTextPreference
             android:inputType="textMultiLine"
-            app:key="DestroyVirtualDisplayAfter"
-            app:title="@string/pref_destroy_after_title"
-            app:dialogMessage="@string/pref_destroy_after_summary"
+            app:key="ComGoogleAndroidGmsCarProps"
+            app:title="@string/pref_gms_car_props_title"
+            app:dialogMessage="@string/pref_props_summary"
             app:useSimpleSummaryProvider="true"
             app:iconSpaceReserved="false" />
 
@@ -156,37 +167,6 @@
             app:persistent="false"
             app:title="@string/pref_view_route_audit_title"
             app:summary="@string/pref_view_route_audit_summary"
-            app:iconSpaceReserved="false" />
-
-        <rikka.material.preference.MaterialSwitchPreference
-            app:key="AapRootKeepAlive"
-            app:defaultValue="true"
-            app:title="@string/pref_root_keepalive_title"
-            app:summary="@string/pref_root_keepalive_summary"
-            app:iconSpaceReserved="false" />
-
-    </PreferenceCategory>
-
-    <!-- ============ Android Auto 属性覆盖 ============ -->
-    <PreferenceCategory
-        app:key="CategoryAndroidAuto"
-        app:title="@string/pref_category_aa"
-        app:iconSpaceReserved="false">
-
-        <EditTextPreference
-            android:inputType="textMultiLine"
-            app:key="ComGoogleAndroidProjectionGearheadProps"
-            app:title="@string/pref_gearhead_props_title"
-            app:dialogMessage="@string/pref_props_summary"
-            app:useSimpleSummaryProvider="true"
-            app:iconSpaceReserved="false" />
-
-        <EditTextPreference
-            android:inputType="textMultiLine"
-            app:key="ComGoogleAndroidGmsCarProps"
-            app:title="@string/pref_gms_car_props_title"
-            app:dialogMessage="@string/pref_props_summary"
-            app:useSimpleSummaryProvider="true"
             app:iconSpaceReserved="false" />
 
     </PreferenceCategory>

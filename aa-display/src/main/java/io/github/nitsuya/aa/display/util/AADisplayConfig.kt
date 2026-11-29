@@ -76,6 +76,29 @@ sealed class AADisplayConfig<T>(val key: String) {
     // AAP 最大分辨率：auto（跟随车机首选）/ 800x480 / 1280x720 / 1920x1080。
     // 车机配置按“不超过该值的最大分辨率”挑选。
     object AapMaxResolution: StringConfig("AapMaxResolution", "auto")
+    // AAP 帧率偏好：auto（跟随车机首选）/ 30 / 60。车机只宣告 30/60 两档。
+    object AapVideoFps: StringConfig("AapVideoFps", "auto")
+    // AAP 码率：auto（按分辨率估算）/ 2 / 4 / 6 / 8 / 12（Mbps）。
+    object AapVideoBitrate: StringConfig("AapVideoBitrate", "auto")
+    // H.264 profile：compat（Baseline，兼容优先）/ quality（High，画质优先）。
+    object AapVideoProfile: StringConfig("AapVideoProfile", "compat")
+    // I 帧间隔（秒）：1 / 2 / 5。
+    object AapIFrameInterval: StringConfig("AapIFrameInterval", "1")
+    // 根据 AARE 的拥塞/ack 统计自动下调/恢复码率（仅在码率=auto 时启用）。
+    object AapAdaptiveBitrate: BooleanConfig("AapAdaptiveBitrate", true)
+    // 编码器低延迟参数（KEY_LOW_LATENCY / OPERATING_RATE），部分机型不支持会自动回退。
+    object AapLowLatencyEncode: BooleanConfig("AapLowLatencyEncode", false)
+    // 车机给出的两个密度值：density（默认）/ real_density。
+    object AapDensitySource: StringConfig("AapDensitySource", "density")
+    // 无线 WPP 握手顺序：auto（先内置，失败再适配器）/ builtin / adapter。
+    // 后装无线盒子通常需要 adapter（状态-only 版本响应 6.1、无 serial/phone_info/ping）。
+    object AapWirelessHandshake: StringConfig("AapWirelessHandshake", "auto")
+    // 用 root 临时把本 App 的 Wi-Fi network request 标记为已批准，跳过首次
+    // "连接到此设备" 弹窗（AARE #254 的 Shizuku 方案，命令相同）。
+    object AapRootWifiApproval: BooleanConfig("AapRootWifiApproval", true)
+    // 车机蓝牙没有主动回连时，AAP 路线主动向已配对的无线车机发起 RFCOMM 连接。
+    // 只针对确认过 AA UUID（或上次成功连接过）的设备，失败按 30s→5min 退避。
+    object AapProbeBondedHeadUnit: BooleanConfig("AapProbeBondedHeadUnit", true)
 
     // 设备内路线审计日志（App 与 gearhead 钩子共用）。默认开，便于排查 AAP 自启/连接。
     object RouteAudit: BooleanConfig("RouteAudit", true)

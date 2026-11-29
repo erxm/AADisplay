@@ -21,7 +21,11 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.ParcelUuid
+import io.github.nitsuya.aa.display.aap.AapHeadUnitMemory
+import io.github.nitsuya.aa.display.aap.AapInstance
 import io.github.nitsuya.aa.display.aap.PermissionSupport
+import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import net.prototux.aare.aap.AapLog
@@ -31,6 +35,8 @@ import net.prototux.aare.aap.wireless.AA_WIRELESS_UUID
 import net.prototux.aare.aap.wireless.JoinResult
 import net.prototux.aare.aap.wireless.WifiCredentials
 import net.prototux.aare.aap.wireless.WirelessBootstrap
+import net.prototux.aare.aap.wireless.WirelessBootstrapException
+import net.prototux.aare.aap.wireless.WirelessHandshake
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -77,6 +83,73 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
 
     /**
+     * 单个车机的 WPP 握手调优。部分老车机（如 2016 款、WPP 1.0）在版本交换后
+     * 不会主动发 WifiStartRequest，而是在等手机先问；AARE 对这种失败会置
+     * `noStartRequest`。这里按设备逐级升级：先发手机侧 START_REQUEST，再尝试
+     * 适配器握手顺序（去掉 serial/instanceId/phone ping）。
+     */
+    private data class BootstrapTuning(
+        val stage: Int = 0,
+        val phoneStartDelayMs: Long = 0L,
+        val handshake: WirelessHandshake = WirelessHandshake.BUILT_IN,
+    )
+
+    private val tunings = java.util.concurrent.ConcurrentHashMap<String, BootstrapTuning>()
+
+    /** The handshake used by the latest bootstrap; the AAP session echoes the HU version for ADAPTER. */
+    @Volatile
+    var lastHandshake: WirelessHandshake? = null
+        private set
+
+    private fun tuningFor(address: String): BootstrapTuning {
+        // Manual override (Wireless compatibility): Adapter for aftermarket boxes, Built-in for
+        // strict OEM units. Auto keeps the per-device escalation.
+        val configured = runCatching {
+            AADisplayConfig.AapWirelessHandshake.get(
+                SharedPreferencesAccess.openForHooks(context, AADisplayConfig.ConfigName),
+            )
+        }.getOrNull()
+        return when (configured) {
+            "adapter" -> BootstrapTuning(2, 3_000L, WirelessHandshake.ADAPTER)
+            "builtin" -> BootstrapTuning(0, 0L, WirelessHandshake.BUILT_IN)
+            else -> tunings[address] ?: BootstrapTuning()
+        }
+    }
+
+    private fun bootstrapOptionsFor(address: String): WirelessBootstrap.Options {
+        val tuning = tuningFor(address)
+        lastHandshake = tuning.handshake
+        // Strict receivers (Google's receiver library, some OEM head units) ignore the phone
+        // unless the version response carries device_serial and phone_info.instance_id.
+        val identity = AapInstance.id(context)
+        return options.bootstrap.copy(
+            deviceSerial = options.bootstrap.deviceSerial ?: identity,
+            instanceId = options.bootstrap.instanceId ?: identity,
+            deviceName = options.bootstrap.deviceName ?: AapInstance.deviceName(context),
+            phoneStartDelayMs = tuning.phoneStartDelayMs,
+            handshake = tuning.handshake,
+        )
+    }
+
+    private fun noteBootstrapFailure(address: String, t: Throwable) {
+        val failure = generateSequence(t) { it.cause }
+            .filterIsInstance<WirelessBootstrapException>()
+            .firstOrNull() ?: return
+        if (!failure.noStartRequest) return
+        val current = tuningFor(address)
+        val next = when (current.stage) {
+            0 -> BootstrapTuning(1, 3_000L, WirelessHandshake.BUILT_IN)
+            1 -> BootstrapTuning(2, 3_000L, WirelessHandshake.ADAPTER)
+            else -> return
+        }
+        tunings[address] = next
+        log.w(
+            "wireless: ${address} sent no WifiStartRequest; next attempt " +
+                "stage=${next.stage} phoneStart=${next.phoneStartDelayMs}ms handshake=${next.handshake}",
+        )
+    }
+
+    /**
      * 正在进行中的一次连接尝试。路线切回原版或服务销毁时，仅仅关闭已经建立的
      * session 不够：RFCOMM 连接/WPP 交换/WifiNetworkSpecifier join 还在后台线程里跑，
      * 会和 Android Auto 抢车机。abortInFlight() 让这些步骤立刻退出并释放资源。
@@ -99,9 +172,31 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
         return adapter.bondedDevices.orEmpty().filter { isHeadUnit(it) && isConnected(it) }
     }
 
-    private fun isConnected(device: BluetoothDevice): Boolean = runCatching {
+    /** Whether the phone currently has an ACL link to [device]. Hidden API, best-effort. */
+    @SuppressLint("MissingPermission")
+    fun isAclConnected(device: BluetoothDevice): Boolean = runCatching {
         BluetoothDevice::class.java.getMethod("isConnected").invoke(device) as Boolean
     }.getOrDefault(false)
+
+    private fun isConnected(device: BluetoothDevice): Boolean = isAclConnected(device)
+
+    /**
+     * Bonded head units we may proactively connect to: devices whose cached SDP lists Android
+     * Auto wireless, plus the last unit that actually worked (some stacks drop the cached UUID
+     * after a while). Used when the car does not start the Bluetooth connection itself.
+     */
+    @SuppressLint("MissingPermission")
+    fun bondedHeadUnits(): List<BluetoothDevice> {
+        requirePermissions(bluetoothPermissions())
+        val adapter = adapter ?: return emptyList()
+        if (!adapter.isEnabled) return emptyList()
+        val known = AapHeadUnitMemory.address(context)
+        val bonded = adapter.bondedDevices.orEmpty()
+            .filter { it.bondState == BluetoothDevice.BOND_BONDED }
+        // Known unit first: its UUID cache is the one most likely to have aged out.
+        return bonded.sortedByDescending { it.address.equals(known, ignoreCase = true) }
+            .filter { isHeadUnit(it) || (known != null && it.address.equals(known, ignoreCase = true)) }
+    }
 
     /**
      * Connects to [device] and returns the AAP byte pipe. Cancelling the coroutine aborts the
@@ -184,7 +279,10 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
                 // A dead Wi-Fi link otherwise only shows up as a TCP timeout much later.
                 net.onLost = { t.close() }
                 if (aborted.get()) throw WirelessException("cancelled")
-                log.i("wireless: connected, $name")
+                log.i(
+                    "wireless: connected, $name " +
+                        "(tuning stage=${tuningFor(device.address).stage})",
+                )
                 return t
             } catch (e: Throwable) {
                 // Only an outside abort turns the worker's socket errors into "cancelled": read it before marking.
@@ -192,6 +290,7 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
                 // Not abort(): if it already ran, it missed what this thread opened after it (between a
                 // checkNotAborted() and the field write), and every such path ends here.
                 releaseAll()
+                noteBootstrapFailure(device.address, e)
                 if (wasAborted && e !is WirelessException) throw WirelessException("cancelled", e)
                 throw e
             }
@@ -246,6 +345,11 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
         /** Runs the RFCOMM exchange on its own thread, which then keeps the link for the session. */
         private fun bootstrap(socket: BluetoothSocket, net: HeadUnitNetwork): Pair<String, Int> {
             val ready = CompletableFuture<Pair<String, Int>>()
+            val tuning = tuningFor(device.address)
+            log.i(
+                "wireless: WPP tuning stage=${tuning.stage} " +
+                    "phoneStart=${tuning.phoneStartDelayMs}ms handshake=${tuning.handshake}",
+            )
             val b = WirelessBootstrap(socket.inputStream, socket.outputStream, object : WirelessBootstrap.Listener {
                 override fun connectWifi(credentials: WifiCredentials): JoinResult {
                     // 只走 App 侧的 WifiNetworkSpecifier 请求（local-only 网络，不做默认路由）；
@@ -255,7 +359,7 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
                 override fun onReady(ip: String, port: Int) {
                     ready.complete(ip to port)
                 }
-            }, log, options.bootstrap)
+            }, log, bootstrapOptionsFor(device.address))
             bootstrap = b
             thread(name = "aa-wireless-rfcomm", isDaemon = true) {
                 try {
@@ -329,6 +433,11 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
 
     private fun wifiPermissions(): List<String> = buildList {
         add(Manifest.permission.CHANGE_NETWORK_STATE)
+        // HeadUnitNetwork reads WifiManager.isWifiEnabled() before requesting the network.
+        add(Manifest.permission.ACCESS_WIFI_STATE)
+        add(Manifest.permission.CHANGE_WIFI_STATE)
+        // registerNetworkCallback / getLinkProperties.
+        add(Manifest.permission.ACCESS_NETWORK_STATE)
         // Wi-Fi network requests involve scans: location before Android 13, "nearby devices" since.
         add(Manifest.permission.NEARBY_WIFI_DEVICES)
         // Android 17 drops traffic to local addresses (the head unit's AAP server) without it.
