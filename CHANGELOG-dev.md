@@ -1,7 +1,8 @@
 # Changelog（内部迭代记录）
 
 > e5（versionCode 3019）到 e19（versionCode 3033）是开发过程中的内部构建，未打 tag、未发布。
-> 正式发布版本为 v0.24#18.1-e5（versionCode 3033），见 CHANGELOG.md 与 docs/releases/v0.24-18.1-e5.md。
+> 正式发布版本为 v0.24#18.1-e6（versionCode 3034），在 e5 基础上补 AAP MEDIA 音频与日志收尾；
+> 见 CHANGELOG.md 与 docs/releases/v0.24-18.1-e6.md。
 
 ## v0.24#18.1-e19 (2026-11-27)
 
