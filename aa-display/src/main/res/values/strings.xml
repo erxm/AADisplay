@@ -179,6 +179,15 @@
     <string name="pref_aap_adaptive_bitrate_summary">仅在码率为「自动」时生效：根据车机 ack/拥塞统计自动下调并在稳定后恢复</string>
     <string name="pref_aap_low_latency_title">低延迟编码</string>
     <string name="pref_aap_low_latency_summary">向编码器请求低延迟/实时模式；部分机型不支持会自动回退常规配置</string>
+    <string name="pref_category_aap_audio">AAP 音频</string>
+    <string name="pref_aap_audio_enabled_title">媒体音频</string>
+    <string name="pref_aap_audio_enabled_summary">把手机媒体声音混音后经 AAP 发给车机；关闭后不采集 REMOTE_SUBMIX，也不再发送 PCM</string>
+    <string name="pref_aap_audio_packet_title">音频包长</string>
+    <string name="pref_aap_audio_packet_summary">包越短延迟越低、开销略高；网络/蓝牙抖动大时选 40 ms 更稳</string>
+    <string name="pref_aap_audio_gain_title">软件增益</string>
+    <string name="pref_aap_audio_gain_summary">在车机音量之外再调手机侧电平；正增益有削顶保护</string>
+    <string name="pref_aap_audio_focus_title">等待车机音频焦点</string>
+    <string name="pref_aap_audio_focus_summary">默认等车机下发音频焦点再出声；个别车机不回 focus 时关掉，通道就绪即发送</string>
     <string name="pref_aap_wireless_handshake_title">无线握手顺序</string>
     <string name="pref_aap_wireless_handshake_summary">后装无线盒子若在蓝牙 WPP 版本交换后无响应，选「适配器」；原厂车机保持自动或内置</string>
     <string name="pref_aap_root_wifi_approval_title">自动确认车机 Wi-Fi（root）</string>

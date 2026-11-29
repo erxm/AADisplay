@@ -476,7 +476,13 @@ object AapEgress {
             override fun onRunning(session: AapSession) {
                 Log.i(TAG, "AAP 会话就绪：${session.headUnitVersion}")
                 // 音频先起采集，再向车机要 focus；部分车机不回 focus，AapAudioEgress
-                // 会在 2s 后兜底开泵，避免完全没声。
+                // 会在 2s 后兜底开泵，避免完全没声。选项在建会话时读一次。
+                audioEgress.configure(
+                    enabled = audioEnabled(),
+                    packetMs = audioPacketMs(),
+                    gainDb = audioGainDb(),
+                    focusGate = audioFocusGate(),
+                )
                 audioEgress.start()
                 runCatching {
                     session.requestAudioFocus(AudioFocusRequestType.AUDIO_FOCUS_GAIN)
@@ -595,6 +601,28 @@ object AapEgress {
 
     private fun configPrefs(): android.content.SharedPreferences? =
         appContext?.let { SharedPreferencesAccess.openForHooks(it, AADisplayConfig.ConfigName) }
+
+    /** AAP 媒体音频开关；默认开。 */
+    private fun audioEnabled(): Boolean = runCatching {
+        AADisplayConfig.AapAudioEnabled.get(configPrefs())
+    }.getOrDefault(true)
+
+    /** 音频包长：10 / 20 / 40 ms，非法值回默认 20。 */
+    private fun audioPacketMs(): Int = runCatching {
+        AADisplayConfig.AapAudioPacketMs.get(configPrefs())
+            ?.toIntOrNull()
+            ?.takeIf { it == 10 || it == 20 || it == 40 }
+    }.getOrNull() ?: 20
+
+    /** 软件增益（dB），限制在 [-18, 12] 防止误填。 */
+    private fun audioGainDb(): Int = runCatching {
+        AADisplayConfig.AapAudioGainDb.get(configPrefs())?.toIntOrNull()?.coerceIn(-18, 12)
+    }.getOrNull() ?: 0
+
+    /** 是否等车机下发音频焦点（默认等）。 */
+    private fun audioFocusGate(): Boolean = runCatching {
+        AADisplayConfig.AapAudioFocusGate.get(configPrefs())
+    }.getOrDefault(true)
 
     /** 用户帧率偏好（30/60）；auto 或非法值返回 null。 */
     private fun fpsPreference(): Int? = runCatching {

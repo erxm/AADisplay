@@ -14,6 +14,7 @@ import io.github.nitsuya.aa.display.xposed.audio.AudioTapFormats
 import net.prototux.aare.aap.channels.AudioChannel
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.math.pow
 
 /**
  * AAP 媒体音频出口（第一阶段只做 MEDIA）。
@@ -33,6 +34,16 @@ class AapAudioEgress {
     private var channel: AudioChannel? = null
     @Volatile
     private var worker: Thread? = null
+
+    // 音频可调项：会话启动前由 AapEgress 从 SharedPreferences 读入并 configure()。
+    @Volatile
+    private var enabled = true
+    @Volatile
+    private var packetIntervalMs = DEFAULT_PACKET_MS
+    @Volatile
+    private var gainMultiplier = 1f
+    @Volatile
+    private var focusGate = true
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -114,7 +125,8 @@ class AapAudioEgress {
             else -> {
                 mediaFocused.set(false)
                 logi("AapAudio focus=$state mediaGain=false")
-                stopPump()
+                // 关掉焦点门控时车机不回 focus 也继续发（个别后装盒子）。
+                if (focusGate) stopPump()
             }
         }
     }
@@ -127,7 +139,26 @@ class AapAudioEgress {
         )
     }
 
+    /**
+     * 会话启动前下发音频选项。采样率/声道/位深由车机协商固定（48 kHz/2ch/16bit），
+     * 这里只调包长、手机侧增益和焦点策略。
+     */
+    fun configure(enabled: Boolean, packetMs: Int, gainDb: Int, focusGate: Boolean) {
+        this.enabled = enabled
+        packetIntervalMs = packetMs.takeIf { it == 10 || it == 20 || it == 40 } ?: DEFAULT_PACKET_MS
+        gainMultiplier = if (gainDb == 0) 1f else 10.0.pow(gainDb / 20.0).toFloat()
+        this.focusGate = focusGate
+        logi(
+            "AapAudio config enabled=$enabled packetMs=$packetIntervalMs " +
+                "gainDb=$gainDb focusGate=$focusGate",
+        )
+    }
+
     fun start() {
+        if (!enabled) {
+            logi("AapAudio disabled by config")
+            return
+        }
         if (!running.compareAndSet(false, true)) return
         runCatching { CoreApi.setAapAudioEnabled(true) }
             .onFailure { Log.w(tag, "setAapAudioEnabled(true) failed", it) }
@@ -152,7 +183,7 @@ class AapAudioEgress {
     }
 
     private fun maybeStart() {
-        if (running.get() && mediaFocused.get()) startPump()
+        if (running.get() && (!focusGate || mediaFocused.get())) startPump()
     }
 
     private fun startPump() {
@@ -178,7 +209,7 @@ class AapAudioEgress {
                 Log.w(tag, "MEDIA startPlayback no-op (started=${ch.started})")
                 return@thread
             }
-            logi("AapAudio MEDIA pump started")
+            logi("AapAudio MEDIA pump started packetMs=$packetIntervalMs gain=$gainMultiplier")
             pump(ch)
         }
     }
@@ -192,7 +223,8 @@ class AapAudioEgress {
     }
 
     private fun pump(ch: AudioChannel) {
-        val bytesPerPacket = AudioTapFormats.MEDIA_BYTES_PER_MS * PACKET_INTERVAL_MS
+        val packetMs = packetIntervalMs
+        val bytesPerPacket = AudioTapFormats.MEDIA_BYTES_PER_MS * packetMs
         val scratch = ByteArray(bytesPerPacket)
         var packets = 0L
         var pulled = 0L
@@ -206,7 +238,7 @@ class AapAudioEgress {
                 if (sleepNs > 0L) {
                     Thread.sleep(sleepNs / 1_000_000L, (sleepNs % 1_000_000L).toInt())
                 }
-                val n = runCatching { pcm.readInto(scratch, PACKET_INTERVAL_MS.toLong()) }
+                val n = runCatching { pcm.readInto(scratch, packetMs.toLong()) }
                     .getOrElse {
                         Log.w(tag, "AapAudio pull failed", it)
                         0
@@ -228,6 +260,7 @@ class AapAudioEgress {
                 } else {
                     pulled += n.toLong()
                 }
+                applyGain(scratch, bytesPerPacket)
                 // sendPcm writes the 10-byte AAP header into the headroom; with offset 10
                 // the vendor channel queues this array directly, so every packet needs its
                 // own buffer (no reuse of the scratch array).
@@ -244,7 +277,7 @@ class AapAudioEgress {
                             "underflow=${ch.underflows} dropped=${ch.droppedChunks}",
                     )
                 }
-                nextAt += PACKET_INTERVAL_NS
+                nextAt += packetMs * 1_000_000L
             }
         } catch (_: InterruptedException) {
             // stop
@@ -253,6 +286,26 @@ class AapAudioEgress {
         } finally {
             pumping.set(false)
             logi("AapAudio MEDIA pump done packets=$packets pulled=${pulled / 1024}KB")
+        }
+    }
+
+    /**
+     * s16 little-endian PCM 软件增益。负 dB 直接缩放，正 dB 有削顶保护；
+     * 增益 = 1 时整段跳过，正常路径零开销。
+     */
+    private fun applyGain(buf: ByteArray, len: Int) {
+        val gain = gainMultiplier
+        if (gain == 1f) return
+        var i = 0
+        while (i + 1 < len) {
+            var sample = ((buf[i + 1].toInt() and 0xFF) shl 8) or (buf[i].toInt() and 0xFF)
+            if (sample and 0x8000 != 0) sample -= 0x10000
+            var scaled = Math.round(sample * gain)
+            if (scaled > 32767) scaled = 32767
+            if (scaled < -32768) scaled = -32768
+            buf[i] = (scaled and 0xFF).toByte()
+            buf[i + 1] = ((scaled shr 8) and 0xFF).toByte()
+            i += 2
         }
     }
 
@@ -265,8 +318,7 @@ class AapAudioEgress {
         "${c.samplingRate}Hz/${c.numberOfChannels}ch/${c.numberOfBits}bit"
 
     private companion object {
-        const val PACKET_INTERVAL_MS = 20
-        const val PACKET_INTERVAL_NS = 20L * 1_000_000L
+        const val DEFAULT_PACKET_MS = 20
         const val FOCUS_FALLBACK_MS = 2_000L
     }
 }

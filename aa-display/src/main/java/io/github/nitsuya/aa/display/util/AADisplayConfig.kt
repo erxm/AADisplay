@@ -90,6 +90,15 @@ sealed class AADisplayConfig<T>(val key: String) {
     object AapLowLatencyEncode: BooleanConfig("AapLowLatencyEncode", false)
     // 车机给出的两个密度值：density（默认）/ real_density。
     object AapDensitySource: StringConfig("AapDensitySource", "density")
+    // ---- AAP 媒体音频 ----
+    // 媒体音频开关：关掉后不采集 REMOTE_SUBMIX，也不向车机发送 PCM。
+    object AapAudioEnabled: BooleanConfig("AapAudioEnabled", true)
+    // 音频包长（ms）：10 低延迟 / 20 默认 / 40 抗抖动。车机协商的采样率/声道不变。
+    object AapAudioPacketMs: StringConfig("AapAudioPacketMs", "20")
+    // 手机侧软件增益（dB）：-12 / -6 / 0 / +6。独立于车机音量。
+    object AapAudioGainDb: StringConfig("AapAudioGainDb", "0")
+    // 是否等车机下发音频焦点后再出声；关掉则通道就绪即发（个别车机不回 focus）。
+    object AapAudioFocusGate: BooleanConfig("AapAudioFocusGate", true)
     // 无线 WPP 握手顺序：auto（先内置，失败再适配器）/ builtin / adapter。
     // 后装无线盒子通常需要 adapter（状态-only 版本响应 6.1、无 serial/phone_info/ping）。
     object AapWirelessHandshake: StringConfig("AapWirelessHandshake", "auto")

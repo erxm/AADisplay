@@ -115,6 +115,30 @@
         <item>real</item>
     </string-array>
 
+    <string-array name="aap_audio_packet_keys">
+        <item>10 ms（低延迟）</item>
+        <item>20 ms（默认）</item>
+        <item>40 ms（抗抖动）</item>
+    </string-array>
+    <string-array name="aap_audio_packet_values">
+        <item>10</item>
+        <item>20</item>
+        <item>40</item>
+    </string-array>
+
+    <string-array name="aap_audio_gain_keys">
+        <item>-12 dB</item>
+        <item>-6 dB</item>
+        <item>0 dB（原始）</item>
+        <item>+6 dB</item>
+    </string-array>
+    <string-array name="aap_audio_gain_values">
+        <item>-12</item>
+        <item>-6</item>
+        <item>0</item>
+        <item>6</item>
+    </string-array>
+
     <string-array name="aap_wireless_handshake_keys">
         <item>自动（先内置，失败再适配器）</item>
         <item>内置（标准手机顺序）</item>

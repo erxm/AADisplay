@@ -123,6 +123,38 @@
 
     </PreferenceCategory>
 
+    <!-- ============ AAP 音频 ============ -->
+    <PreferenceCategory
+        app:key="CategoryAapAudio"
+        app:title="@string/pref_category_aap_audio"
+        app:iconSpaceReserved="false">
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="AapAudioEnabled"
+            app:defaultValue="true"
+            app:title="@string/pref_aap_audio_enabled_title"
+            app:summary="@string/pref_aap_audio_enabled_summary"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            app:key="AapAudioPacketMs"
+            app:title="@string/pref_aap_audio_packet_title"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            app:key="AapAudioGainDb"
+            app:title="@string/pref_aap_audio_gain_title"
+            app:iconSpaceReserved="false" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="AapAudioFocusGate"
+            app:defaultValue="true"
+            app:title="@string/pref_aap_audio_focus_title"
+            app:summary="@string/pref_aap_audio_focus_summary"
+            app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
     <!-- ============ 应用投屏 ============ -->
     <PreferenceCategory
         app:key="CategoryAppProjection"
