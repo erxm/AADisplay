@@ -477,16 +477,20 @@ object AapEgress {
                 Log.i(TAG, "AAP 会话就绪：${session.headUnitVersion}")
                 // 音频先起采集，再向车机要 focus；部分车机不回 focus，AapAudioEgress
                 // 会在 2s 后兜底开泵，避免完全没声。选项在建会话时读一次。
+                val audioOn = audioEnabled()
                 audioEgress.configure(
-                    enabled = audioEnabled(),
+                    enabled = audioOn,
                     packetMs = audioPacketMs(),
                     gainDb = audioGainDb(),
                     focusGate = audioFocusGate(),
                 )
                 audioEgress.start()
-                runCatching {
-                    session.requestAudioFocus(AudioFocusRequestType.AUDIO_FOCUS_GAIN)
-                }.onFailure { Log.w(TAG, "requestAudioFocus failed", it) }
+                // 关掉媒体音频时不要再向车机要 focus，否则车机静音手机却收不到 PCM。
+                if (audioOn) {
+                    runCatching {
+                        session.requestAudioFocus(AudioFocusRequestType.AUDIO_FOCUS_GAIN)
+                    }.onFailure { Log.w(TAG, "requestAudioFocus failed", it) }
+                }
                 runCatching { onSessionRunning?.invoke() }
             }
 
