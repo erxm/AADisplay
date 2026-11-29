@@ -33,6 +33,8 @@ import io.github.nitsuya.aa.display.xposed.TipUtil
 import io.github.nitsuya.aa.display.xposed.log
 import io.github.nitsuya.aa.display.xposed.util.Instances
 import io.github.nitsuya.template.bases.runIO
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import io.github.nitsuya.template.bases.runMain
 
 
@@ -101,6 +103,10 @@ class AaVirtualDisplayAdapter(
 
     private val mTransaction = SurfaceControl.Transaction()
     private var mSurfaceControls = mutableMapOf<SurfaceControl, SurfaceControl>()
+    /** 触摸注入串行线程：injectInputEvent 是同步 Binder，不能占 system_server main。 */
+    private val mInputExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "aad-touch-inject").apply { isDaemon = true }
+    }
     public lateinit var mVirtualDisplay: VirtualDisplay
     private lateinit var mDisplayWindowManager: WindowManager
     private val mForceView = View(context)
@@ -298,6 +304,7 @@ class AaVirtualDisplayAdapter(
             return
         }
         mIsDestroying = true
+        mInputExecutor.shutdownNow()
         if (!mExternalOwned && !::mVirtualDisplay.isInitialized) {
             log(TAG, "onDestroy ignored: virtual display was never initialized")
             tryOrNull { CoreManagerService.systemContext.unbindService(mServiceConnection) }
@@ -406,20 +413,33 @@ class AaVirtualDisplayAdapter(
         return packages
     }
 
-    fun onTouch(event: MotionEvent) = injectInputEvent(event)
+    fun onTouch(event: MotionEvent) {
+        if (mDisplayId == Display.INVALID_DISPLAY) return
+        // Caller recycles the original immediately; inject on the serial worker with a copy.
+        val copy = MotionEvent.obtain(event)
+        mInputExecutor.execute {
+            try {
+                injectInputEvent(copy)
+            } finally {
+                copy.recycle()
+            }
+        }
+    }
 
     fun onPressKey(action: Int) {
-        injectInputEvent(createKeyEvent(KeyEvent.ACTION_DOWN, action))
-        injectInputEvent(createKeyEvent(KeyEvent.ACTION_UP, action))
-        if (action == KeyEvent.KEYCODE_BACK) {
-            // Match Home-button behavior: if back navigation returns to home and a PiP task is left
-            // pinned, remove it so the launcher view is clean.
-            Handler(Looper.getMainLooper()).post {
-                clearPinnedTasksIfHomeFront("back")
+        mInputExecutor.execute {
+            injectInputEvent(createKeyEvent(KeyEvent.ACTION_DOWN, action))
+            injectInputEvent(createKeyEvent(KeyEvent.ACTION_UP, action))
+            if (action == KeyEvent.KEYCODE_BACK) {
+                // Match Home-button behavior: if back navigation returns to home and a PiP task is left
+                // pinned, remove it so the launcher view is clean.
+                Handler(Looper.getMainLooper()).post {
+                    clearPinnedTasksIfHomeFront("back")
+                }
+                Handler(Looper.getMainLooper()).postDelayed({
+                    clearPinnedTasksIfHomeFront("back-delay")
+                }, 350L)
             }
-            Handler(Looper.getMainLooper()).postDelayed({
-                clearPinnedTasksIfHomeFront("back-delay")
-            }, 350L)
         }
     }
 

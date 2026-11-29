@@ -1023,10 +1023,9 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
     }
 
     override fun touch(event: MotionEvent) {
-        runBlocking(Dispatchers.IO) {
-//        safeMainScope.launch {
-            mAaVirtualDisplayAdapter?.onTouch(event)
-        }
+        // onTouch 内部会拷贝事件并丢到 system_server 的串行输入线程；
+        // 这里绝不能 runBlocking，否则每个 MOVE 都占住一个 binder 线程。
+        mAaVirtualDisplayAdapter?.onTouch(event)
     }
 
 //    private var repairDownTime: Long = Long.MIN_VALUE
