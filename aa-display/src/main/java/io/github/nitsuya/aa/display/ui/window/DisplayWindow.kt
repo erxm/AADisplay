@@ -470,15 +470,19 @@ class DisplayWindow(
             svMirror.setOnTouchListener { _, event ->
                 val pointerCoords: Array<MotionEvent.PointerCoords?> = arrayOfNulls(event.pointerCount)
                 val pointerProperties: Array<MotionEvent.PointerProperties?> = arrayOfNulls(event.pointerCount)
-                val oldCoords = MotionEvent.PointerCoords()
                 for (i in 0 until event.pointerCount) {
                     val pointerProperty = MotionEvent.PointerProperties()
-                    event.getPointerCoords(i, oldCoords)
                     event.getPointerProperties(i, pointerProperty)
-                    pointerCoords[i] = MotionEvent.PointerCoords()
-                    pointerCoords[i]!!.apply {
-                        x = oldCoords.x / mDisplayRatio
-                        y = oldCoords.y / mDisplayRatio
+                    // 先整份拷贝再缩放 x/y。只写 x/y 会把 pressure/size/touchMajor 留成 0，
+                    // 地图类应用会把这种 MOVE 当成非触摸事件丢掉，表现为按住拖动时画面不动、
+                    // 抬手瞬间才按 (up-down) 跳一次。
+                    pointerCoords[i] = MotionEvent.PointerCoords().apply {
+                        event.getPointerCoords(i, this)
+                        x /= mDisplayRatio
+                        y /= mDisplayRatio
+                        // 个别 ROM 的触摸压力/接触面积就是 0，补一个正常值，避免 MOVE 被丢。
+                        if (pressure <= 0f) pressure = 1f
+                        if (size <= 0f) size = 1f
                     }
                     pointerProperties[i] = pointerProperty
                 }
