@@ -17,10 +17,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import io.github.nitsuya.aa.display.BuildConfig
-import io.github.nitsuya.aa.display.CoreApi
 import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.ui.main.MainActivity
 import io.github.nitsuya.aa.display.aap.wireless.WirelessAutoStarter
@@ -303,13 +301,10 @@ class AapEgressService : Service() {
                         RouteAuditLog.log("wireless handshake skipped: route/auto changed")
                         return@Thread
                     }
-                    // 车机不主动回连时，先让 system_server 发起 HFP，把 ACL 拉起来；
-                    // RFCOMM 在 ACL 断开时是打不醒车机的（实车日志已确认）。
-                    ensureBluetoothLink(connector, target)
-                    if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
-                        RouteAuditLog.log("wireless handshake skipped after profile connect: route/auto changed")
-                        return@Thread
-                    }
+                    // 与 Android Auto 及 behead/AACS/aa-proxy-rs 一致：手机只做 RFCOMM 客户端。
+                    // 不再主动 BluetoothHeadset.connect()：那会产生 HFP CONNECTION_STATE_CHANGED，
+                    // 冷启动 gearhead :shared/:car（实测 +0.2s），并可能被 Tasker 拉成 AA LaunchPad。
+                    // ACL 由车机侧发起（部分车机会 poke 手机的 HFP/HSP），或在 RFCOMM connect 时翻页。
                     val transport = connector.connectBlocking(target)
                     // 握手期间 App 可能已经切回原版路线（或关掉 AAP 出口）。
                     // 此时不能把刚拿到的车机连接交给 AAP 会话，否则两条路线又会打架。
@@ -367,45 +362,15 @@ class AapEgressService : Service() {
         handler.postDelayed(wirelessWaitRetry, delay)
     }
 
-    /** 是否主动连已配对但未连接的车机（默认开；失败走 [scheduleWirelessWaitRetry] 退避）。 */
+    /**
+     * 是否主动连已配对但未连接的车机（默认开；失败走 [scheduleWirelessWaitRetry] 退避）。
+     * 主动探测只做 RFCOMM（与 AA/behead/AACS 一致），不再经 HFP 拉起 ACL。
+     */
     private fun probeBondedHeadUnit(): Boolean = runCatching {
         AADisplayConfig.AapProbeBondedHeadUnit.get(
             SharedPreferencesAccess.openForHooks(this, AADisplayConfig.ConfigName),
         )
     }.getOrDefault(true)
-
-    /**
-     * 车机蓝牙未连接时，请 system_server 侧发起一次 HFP。
-     *
-     * 实车日志：ACL 断开时直接 RFCOMM 会连续失败；必须先把车机 HFP/ACL 拉起来，
-     * AA 服务才开始监听。只对已配对、已通过 AA UUID/记忆确认的车机调用。
-     */
-    private fun ensureBluetoothLink(connector: WirelessConnector, device: BluetoothDevice) {
-        if (connector.isAclConnected(device)) return
-        RouteAuditLog.log("wireless profile connect request ${device.address}")
-        val requested = runCatching { CoreApi.connectBluetoothProfiles(device.address) }
-            .getOrDefault(false)
-        RouteAuditLog.log("wireless profile connect requested=$requested")
-        if (!requested) return
-        val deadline = SystemClock.elapsedRealtime() + 3_000L
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
-                RouteAuditLog.log("wireless profile connect wait cancelled: route/auto changed")
-                return
-            }
-            if (connector.isAclConnected(device)) {
-                RouteAuditLog.log("wireless profile connect: ACL up ${device.address}")
-                return
-            }
-            try {
-                Thread.sleep(150L)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return
-            }
-        }
-        RouteAuditLog.log("wireless profile connect wait timed out ${device.address}")
-    }
 
     private fun hasUsbAccessory(): Boolean = runCatching {
         findAapAccessory(getSystemService(UsbManager::class.java)) != null
