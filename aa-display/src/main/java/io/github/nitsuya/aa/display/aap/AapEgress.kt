@@ -477,14 +477,16 @@ object AapEgress {
                 Log.i(TAG, "AAP 会话就绪：${session.headUnitVersion}")
                 // 音频先起采集，再向车机要 focus；部分车机不回 focus，AapAudioEgress
                 // 会在 2s 后兜底开泵，避免完全没声。选项在建会话时读一次。
-                val audioOn = audioEnabled()
+                // buildChannels 已按配置/车机 codec 决定是否创建音频通道；没有通道时
+                // 不要再要音频焦点，否则车机会静音手机却收不到任何 PCM。
+                val audioOn = audioEnabled() && audioChannel != null
                 audioEgress.configure(
                     enabled = audioOn,
                     packetMs = audioPacketMs(),
                     gainDb = audioGainDb(),
                     focusGate = audioFocusGate(),
                 )
-                audioEgress.start()
+                if (audioOn) audioEgress.start()
                 // 关掉媒体音频时不要再向车机要 focus，否则车机静音手机却收不到 PCM。
                 if (audioOn) {
                     runCatching {
@@ -754,15 +756,28 @@ object AapEgress {
                 it.mediaSinkService.audioType == AudioStreamType.AUDIO_STREAM_MEDIA
         }
         if (audioService != null) {
-            val audio = AudioChannel(audioService, AudioListener)
-            audioChannel = audio
-            audioEgress.attach(audio)
-            channels += audio
-            Log.i(
-                TAG,
-                "车机音频：MEDIA sink id=${audioService.id} " +
-                    "configs=${audioService.mediaSinkService.audioConfigsList.map { describe(it) }}",
-            )
+            val sink = audioService.mediaSinkService
+            // 车机在这个 sink 上宣告的 codec（available_type）。当前实现只会发 PCM，
+            // 宣告 AAC 的车机（例如 2.4 GHz 热点下的 Open Headunit）会拒绝 PCM SETUP
+            // 并断开整个会话；这种 sink 直接不开，保证视频先能出。
+            val codec = sink.availableType
+            when {
+                !audioEnabled() ->
+                    Log.i(TAG, "媒体音频已关闭，跳过音频通道（codec=$codec）")
+                codec != MediaCodecType.MEDIA_CODEC_AUDIO_PCM ->
+                    Log.w(TAG, "车机 MEDIA 音频 codec=$codec，不是 PCM；跳过音频通道，只投屏")
+                else -> {
+                    val audio = AudioChannel(audioService, AudioListener, codec = codec)
+                    audioChannel = audio
+                    audioEgress.attach(audio)
+                    channels += audio
+                    Log.i(
+                        TAG,
+                        "车机音频：MEDIA sink id=${audioService.id} codec=$codec " +
+                            "configs=${sink.audioConfigsList.map { describe(it) }}",
+                    )
+                }
+            }
         } else {
             Log.i(TAG, "车机未宣告 MEDIA 音频 sink；本次只投屏")
         }

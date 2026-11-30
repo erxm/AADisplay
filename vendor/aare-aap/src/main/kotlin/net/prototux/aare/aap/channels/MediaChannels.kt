@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * ([maxUnacked]); every DATA message is acked. We never exceed that window.
  */
 abstract class MediaSinkChannel(service: Service, name: String, private val codec: MediaCodecType) : ServiceChannel(service, name) {
+    /** Codec announced for this sink (available_type), for callers that need to filter. */
+    val codecType: MediaCodecType get() = codec
     @Volatile var ready = false
         private set
     @Volatile var maxUnacked = 1
@@ -635,8 +637,10 @@ class AudioChannel(
     private val listener: Listener? = null,
     /** Allow drop overflow mode on this head unit (see [dropsOverflow]); off by default. */
     private val allowDropOverflow: Boolean = false,
+    /** Codec the head unit announced for this sink (available_type). */
+    codec: MediaCodecType = MediaCodecType.MEDIA_CODEC_AUDIO_PCM,
 ) :
-    MediaSinkChannel(service, "audio:${service.mediaSinkService.audioType}", MediaCodecType.MEDIA_CODEC_AUDIO_PCM) {
+    MediaSinkChannel(service, "audio:${service.mediaSinkService.audioType}", codec) {
 
     interface Listener {
         fun onAudioReady(channel: AudioChannel, config: AudioConfiguration)

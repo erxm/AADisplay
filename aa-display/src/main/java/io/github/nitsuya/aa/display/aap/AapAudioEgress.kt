@@ -7,6 +7,7 @@ import android.util.Log
 import io.github.nitsuya.aa.display.BuildConfig
 import aap_protobuf.service.control.message.AudioFocusStateTypeOuterClass.AudioFocusStateType
 import aap_protobuf.service.media.shared.message.AudioConfigurationOuterClass.AudioConfiguration
+import aap_protobuf.service.media.shared.message.MediaCodecTypeOuterClass.MediaCodecType
 import aap_protobuf.service.media.sink.message.AudioStreamTypeOuterClass.AudioStreamType
 import io.github.nitsuya.aa.display.CoreApi
 import io.github.nitsuya.aa.display.media.pcm.AudioPullRing
@@ -73,6 +74,10 @@ class AapAudioEgress {
     fun attach(audioChannel: AudioChannel) {
         if (audioChannel.streamType != AudioStreamType.AUDIO_STREAM_MEDIA) {
             logi("AapAudio ignore ${audioChannel.streamType} (phase 1: MEDIA only)")
+            return
+        }
+        if (audioChannel.codecType != MediaCodecType.MEDIA_CODEC_AUDIO_PCM) {
+            Log.w(tag, "AapAudio skip MEDIA codec=${audioChannel.codecType} (PCM only)")
             return
         }
         val cfg = audioChannel.config
