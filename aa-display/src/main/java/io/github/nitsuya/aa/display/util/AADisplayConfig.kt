@@ -68,6 +68,14 @@ sealed class AADisplayConfig<T>(val key: String) {
     object AapRoute: StringConfig("AapRoute", "legacy")
     // AAP 路线总开关：关掉后前台服务不自动连接 USB 车机，也不重连。
     object AapEnabled: BooleanConfig("AapEnabled", true)
+    /**
+     * WSEM hook → App 的内部触发 token。
+     *
+     * 本 ROM 的 BroadcastReceiver.getSentFromUid()/getSentFromPackage() 对广播返回
+     * -1/null（2026-12-03 实测 shell/run-as 都一样），不能靠发送方 uid 校验。App 首次
+     * 启动时生成随机值并写入 hook 可读配置；hook 发触发广播时带上，接收器比对。
+     */
+    object AapTriggerToken: StringConfig("AapTriggerToken", "")
     // TCP/localabstract 调试入口的监听端口（仅 debug 构建生效）。
     object AapTcpPort: IntConfig("AapTcpPort", 5277)
     // AAP 视频编码：h264（默认，Baseline）/ h265 / vp9 / av1 / auto。
@@ -76,6 +84,11 @@ sealed class AADisplayConfig<T>(val key: String) {
     // AAP 最大分辨率：auto（跟随车机首选）/ 800x480 / 1280x720 / 1920x1080。
     // 车机配置按“不超过该值的最大分辨率”挑选。
     object AapMaxResolution: StringConfig("AapMaxResolution", "auto")
+    // 自定义 AAP 编码宽高：两个都填正整数才生效，留空跟随车机宣告的配置。
+    // AAP 协议的 VideoConfiguration 只有固定枚举，没有 800x533；需要和原版 AA
+    // 的屏幕尺寸一致时，在这里覆盖实际编码尺寸。
+    object AapVideoWidth: StringConfig("AapVideoWidth", "")
+    object AapVideoHeight: StringConfig("AapVideoHeight", "")
     // AAP 帧率偏好：auto（跟随车机首选）/ 30 / 60。车机只宣告 30/60 两档。
     object AapVideoFps: StringConfig("AapVideoFps", "auto")
     // AAP 码率：auto（按分辨率估算）/ 2 / 4 / 6 / 8 / 12（Mbps）。

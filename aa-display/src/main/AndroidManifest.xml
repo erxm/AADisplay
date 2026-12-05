@@ -159,6 +159,7 @@
             HFP / A2DP / 蓝牙开关，是重启后 AAP 自启的 manifest 入口。
             exported=true：蓝牙广播的发送方是 com.android.bluetooth（独立 uid），
             exported=false 会把它挡掉；这些 action 本身是受保护广播，第三方发不出来。
+            AA_SETUP_TRIGGER 由 gearhead 进程里的 WSEM hook 发送，接收器会校验发送方 uid/包名。
         -->
         <receiver
             android:name=".aap.AapAutoStartReceiver"
@@ -169,6 +170,7 @@
                 <action android:name="android.bluetooth.headset.profile.action.CONNECTION_STATE_CHANGED" />
                 <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
                 <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
+                <action android:name="io.github.nitsuya.aa.display.local.aap.action.AA_SETUP_TRIGGER" />
             </intent-filter>
         </receiver>
         <!-- 覆盖安装会 force-stop App 和 root keeper；装完自动把常驻守护同步回来，

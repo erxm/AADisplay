@@ -64,7 +64,13 @@ class AapVideoEncoder(
         val lowLatency: Boolean = false,
     )
 
-    /** 优先硬件编码器：createEncoderByType 在部分 ROM 上会落到软编。 */
+    /**
+     * 优先硬件编码器：createEncoderByType 在部分 ROM 上会落到软编。
+     *
+     * 传入的尺寸必须来自车机选中的 codec 枚举（均为偶数）。QTI V4L2 硬件编码器
+     * 要求宽高都是偶数（msm_vidc: Width or height has to be multiple of 2），
+     * 所以奇数排版尺寸必须在 GL 侧缩放到偶数编码面，不能直接交给编码器。
+     */
     private fun createEncoder(): MediaCodec {
         val hardware = runCatching {
             MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.firstOrNull { info ->

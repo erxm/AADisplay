@@ -63,6 +63,22 @@
             app:title="@string/pref_aap_max_resolution_title"
             app:iconSpaceReserved="false" />
 
+        <EditTextPreference
+            android:inputType="number"
+            app:key="AapVideoWidth"
+            app:title="@string/pref_aap_video_width_title"
+            app:dialogMessage="@string/pref_aap_video_width_summary"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:inputType="number"
+            app:key="AapVideoHeight"
+            app:title="@string/pref_aap_video_height_title"
+            app:dialogMessage="@string/pref_aap_video_height_summary"
+            app:useSimpleSummaryProvider="true"
+            app:iconSpaceReserved="false" />
+
         <Preference
             app:key="AapVideoFps"
             app:title="@string/pref_aap_video_fps_title"

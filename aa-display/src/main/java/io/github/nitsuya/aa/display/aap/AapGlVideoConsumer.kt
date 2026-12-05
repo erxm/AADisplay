@@ -32,10 +32,24 @@ import java.util.concurrent.TimeUnit
  *
  * 结构参考 screenrecord：EGL 上下文 + SurfaceTexture.updateTexImage + 全屏 shader
  * 画到编码器 surface（eglSwapBuffers 即投给编码器）。
+ *
+ * 虚拟屏（排版画布）尺寸和编码器输入面尺寸可以不同：原版 AA 也是在排版画布上
+ * 布局，再按车机协商的 codec 尺寸编码。这里把画布按内容区 quad 缩放到编码面，
+ * 复刻 gearhead 的 `scaledDimensions → dispRect → codecWidth/Height` 行为。
+ * `VideoConfiguration` 的 margin 区保持黑色，不把 UI 铺进 overscan/safe area。
  */
 class AapGlVideoConsumer(
-    private val width: Int,
-    private val height: Int,
+    /** 虚拟屏/排版画布尺寸。 */
+    private val sourceWidth: Int,
+    private val sourceHeight: Int,
+    /** 编码器输入面尺寸（车机选中的 codec 枚举）。 */
+    private val encodeWidth: Int,
+    private val encodeHeight: Int,
+    /** 车机内容区在编码面中的位置/尺寸（margin 已内缩）。 */
+    private val contentLeft: Int,
+    private val contentBottom: Int,
+    private val contentWidth: Int,
+    private val contentHeight: Int,
     private val encoderSurface: Surface,
     /** 目标编码帧率：虚拟屏按 60Hz 出帧，这里按该值丢帧/节流。 */
     private val targetFps: Int = 60,
@@ -132,7 +146,12 @@ class AapGlVideoConsumer(
             stopped = true
             throw it
         }
-        Log.i(TAG, "GL 消费者就绪：${width}x$height -> 编码器 surface")
+        Log.i(
+            TAG,
+            "GL 消费者就绪：UI ${sourceWidth}x$sourceHeight -> " +
+                "内容 ${contentWidth}x$contentHeight@($contentLeft,$contentBottom) -> " +
+                "编码 ${encodeWidth}x$encodeHeight",
+        )
     }
 
     fun stop() {
@@ -188,7 +207,7 @@ class AapGlVideoConsumer(
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
 
         val st = SurfaceTexture(textureId)
-        st.setDefaultBufferSize(width, height)
+        st.setDefaultBufferSize(sourceWidth, sourceHeight)
         // 回调放主线程，只 release 一个信号量；GL 线程阻塞在 tryAcquire 上，
         // 不能让它自己收回调（同线程会被阻塞吞掉消息）。
         st.setOnFrameAvailableListener({
@@ -268,14 +287,16 @@ class AapGlVideoConsumer(
         if (n == 1L) Log.i(TAG, "GL 消费者第一帧到达")
         st.getTransformMatrix(texMat)
         EGL14.eglMakeCurrent(eglDisplay, encoderEgl, encoderEgl, eglContext)
-        GLES20.glViewport(0, 0, width, height)
+        // 先清整张编码面（margin 区留黑），再把 UI quad 画进车机内容区。
+        GLES20.glViewport(0, 0, encodeWidth, encodeHeight)
+        GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glViewport(contentLeft, contentBottom, contentWidth, contentHeight)
         GLES20.glUseProgram(program)
         GLES20.glUniformMatrix4fv(uTexMatLoc, 1, false, texMat, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
         GLES20.glUniform1i(uTexLoc, 0)
-        GLES20.glClearColor(0f, 0f, 0f, 1f)
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         GLES20.glEnableVertexAttribArray(aPosLoc)
         GLES20.glVertexAttribPointer(aPosLoc, 2, GLES20.GL_FLOAT, false, 0, quadBuffer)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)

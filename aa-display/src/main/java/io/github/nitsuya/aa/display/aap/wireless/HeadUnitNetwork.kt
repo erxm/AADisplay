@@ -97,6 +97,16 @@ internal class HeadUnitNetwork(
         ssid = credentials.ssid
         findExisting(credentials)?.let { return it }
 
+        // 扫描缓存里已经看不到车机 AP 时直接失败：此时发 WifiNetworkSpecifier
+        // 只会在系统里弹一次“连接到此设备”，随后仍然连不上（中午日志里每轮都弹）。
+        if (visibleInScan(credentials) == false) {
+            log.i("wireless: \"${credentials.ssid}\" not in scan results; skip network request")
+            return JoinResult.Failed(
+                WppStatus.WIFI_NETWORK_UNAVAILABLE,
+                "network \"${credentials.ssid}\" not in scan results",
+            )
+        }
+
         val specifier = try {
             specifier(credentials)
         } catch (e: IllegalArgumentException) {
@@ -144,23 +154,19 @@ internal class HeadUnitNetwork(
         }
         callback = cb
         log.i("wireless: requesting network \"${credentials.ssid}\" (${credentials.security}); Android may ask the user to approve")
-        // 只在本次请求期间批准；结果（成功/失败/超时）之后立刻撤销，
-        // 不把“已批准”永久留给后续请求，也不改车机/系统 Wi-Fi 配置。
+        // AAP 会话期间保持批准（服务启动时已设置一次，这里再刷新确认）；不要在请求结束后
+        // 立刻撤销：本 ROM 的批准字段跨线程无同步，逐请求切换会让下一次请求读到旧值又弹框。
         val approved = WifiApproval.approve(context)
         if (approved) log.i("wireless: request pre-approved through root, dialog should be skipped")
-        try {
-            connectivity.requestNetwork(request, cb, timeoutMs.toInt())
-            if (released) { // raced with release()
-                runCatching { connectivity.unregisterNetworkCallback(cb) }
-                return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
-            }
-            return try {
-                result.get(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
-            } catch (_: TimeoutException) {
-                JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "no address on \"${credentials.ssid}\" after ${timeoutMs / 1000} s")
-            }
-        } finally {
-            if (approved) WifiApproval.revoke(context)
+        connectivity.requestNetwork(request, cb, timeoutMs.toInt())
+        if (released) { // raced with release()
+            runCatching { connectivity.unregisterNetworkCallback(cb) }
+            return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
+        }
+        return try {
+            result.get(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "no address on \"${credentials.ssid}\" after ${timeoutMs / 1000} s")
         }
     }
 
@@ -194,6 +200,21 @@ internal class HeadUnitNetwork(
      * just make the request. When the head unit gave a BSSID the network must match it too, so a
      * look-alike access point with the same SSID is never reused.
      */
+    /**
+     * 车机 AP 是否在系统扫描缓存里。null = 无法判断（没有缓存、权限/定位关闭），
+     * 此时交给系统正常请求；只有明确“有缓存但没有这个 SSID/BSSID”才提前失败。
+     */
+    private fun visibleInScan(c: WifiCredentials): Boolean? {
+        val manager = wifi ?: return null
+        val results = runCatching { manager.scanResults }.getOrNull() ?: return null
+        if (results.isEmpty()) return null
+        val wantBssid = if (matchBssid) c.bssid else null
+        return results.any { r ->
+            r.SSID == c.ssid &&
+                (wantBssid == null || r.BSSID.equals(wantBssid, ignoreCase = true))
+        }
+    }
+
     private fun findExisting(c: WifiCredentials): JoinResult? {
         val ssid = c.ssid
         val wantBssid = if (matchBssid) c.bssid else null

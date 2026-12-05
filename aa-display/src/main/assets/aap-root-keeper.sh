@@ -42,6 +42,7 @@ while true; do
     if pm list packages >/dev/null 2>&1; then
       if ! pm list packages 2>/dev/null | grep -q "package:$PKG$"; then
         LOG "package missing; removing keeper"
+        cmd wifi network-requests-set-user-approved "$PKG" no >/dev/null 2>&1
         rm -f /data/adb/service.d/aadisplay-aap-keeper.sh "$SELF" "$PIDFILE"
         exit 0
       fi
@@ -60,6 +61,9 @@ while true; do
 
   if [ "$route" != "aap" ] || [ "$auto" = "false" ] || [ "$keep" = "false" ]; then
     LOG "exit route=$route auto=$auto keep=$keep"
+    # 撤销 AAP 会话期间设置的 Wi-Fi 网络请求批准；App 进程可能已经被杀，
+    # 不能只依赖 AapEgressService.onDestroy()。
+    cmd wifi network-requests-set-user-approved "$PKG" no >/dev/null 2>&1
     rm -f "$PIDFILE"
     exit 0
   fi

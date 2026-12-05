@@ -12,9 +12,12 @@ import androidx.core.content.ContextCompat
 import com.github.kyuubiran.ezxhelper.init.InitFields
 import com.github.kyuubiran.ezxhelper.utils.hookAfter
 import com.github.kyuubiran.ezxhelper.utils.hookBefore
+import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.util.AABroadcastConst
+import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.xposed.HookAuditLog
+import io.github.nitsuya.aa.display.xposed.HookPreferences
 import io.github.nitsuya.aa.display.xposed.RouteGate
 import io.github.nitsuya.aa.display.xposed.hook.AaHook
 import io.github.nitsuya.aa.display.xposed.hook.HookTarget
@@ -60,6 +63,10 @@ object AaWirelessSetupVetoHook : AaHook() {
     @Volatile
     private var lastVetoLogUptimeMs = 0L
 
+    /** AA setup 触发的限流；真正去重/排队在模块 App 的接收器和服务里。 */
+    @Volatile
+    private var lastAaTriggerUptimeMs = 0L
+
     @Volatile
     private var routeReceiverRegistered = false
 
@@ -100,7 +107,9 @@ object AaWirelessSetupVetoHook : AaHook() {
         val method = startMethod ?: return
         method.isAccessible = true
         method.hookBefore { param ->
-            if (!RouteGate.isAap()) {
+            // WSEM 在 gearhead 的后台线程上调用；进程刚启动时远端配置可能还没就绪，
+            // 这里短暂等待而不是立刻按 legacy 放行（否则 AAP 路线下原版 setup 会漏过）。
+            if (RouteGate.awaitKnown(1_500L) != AapConsts.ROUTE_AAP) {
                 // 原版路线：记下当前会话，切到 AAP 时才能主动停止。
                 activeManager = WeakReference(param.thisObject)
                 return@hookBefore
@@ -109,9 +118,13 @@ object AaWirelessSetupVetoHook : AaHook() {
             param.result = 0
             // 车机可能反复重试；限流，避免刷爆 log 和 Binder 日志。
             val now = SystemClock.uptimeMillis()
+            val device = param.args.getOrNull(0)
+            // WSEM 开始 = 车机 AA RFCOMM 服务真正就绪的时刻。除了拦 AA，
+            // 立刻让模块 App 用这台车机发起 AAP 连接；否则只能等 ACL 触发，
+            // 往往已经太早失败并退避，表现为上车几分钟后才连上。
+            triggerAaSetup(device)
             if (now - lastVetoLogUptimeMs >= 5_000L) {
                 lastVetoLogUptimeMs = now
-                val device = param.args.getOrNull(0)
                 log(tagName, "vetoed AA wireless setup (AapRoute=aap): device=$device")
                 HookAuditLog.log("WSEM VETO device=$device result=0")
             }
@@ -126,6 +139,7 @@ object AaWirelessSetupVetoHook : AaHook() {
         }
         HookAuditLog.log("hook installed (start=${method.declaringClass.name}#${method.name})")
         registerRouteReceiver()
+        RouteGate.preload()
     }
 
     /**
@@ -167,6 +181,50 @@ object AaWirelessSetupVetoHook : AaHook() {
                     }
                 }
         }
+    }
+
+    /**
+     * 把 WSEM 拦截时机转成 AAP 的连接触发。
+     *
+     * 这里运行在 gearhead 进程里（通常是 :shared），通过显式包名广播把车机 MAC
+     * 发给模块 App 的 AapAutoStartReceiver；接收器校验发送方 uid 后再拉前台服务。
+     * 不加自定义权限：gearhead 不持有模块签名，签名级权限会拦掉它。
+     */
+    private fun triggerAaSetup(device: Any?) {
+        val bt = device as? android.bluetooth.BluetoothDevice ?: return
+        val address = runCatching { bt.address }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastAaTriggerUptimeMs < 2_000L) return
+        lastAaTriggerUptimeMs = now
+        val ctx: Context? = runCatching { InitFields.appContext }.getOrNull()
+        if (ctx == null) {
+            HookAuditLog.log("AA SETUP TRIGGER skipped: no context")
+            return
+        }
+        // 本 ROM 的 BroadcastReceiver.getSentFromUid/Package 返回 -1/null，不能靠
+        // 发送方校验；用 App 生成、hook 可读的内部 token 认证。
+        val token = runCatching {
+            AADisplayConfig.AapTriggerToken.get(HookPreferences.get())
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (token == null) {
+            HookAuditLog.log("AA SETUP TRIGGER skipped: no trigger token")
+            return
+        }
+        val intent = Intent(AapConsts.ACTION_AA_SETUP_TRIGGER)
+            .setPackage(BuildConfig.APPLICATION_ID)
+            .putExtra(AapConsts.EXTRA_DEVICE_ADDRESS, address)
+            .putExtra(AapConsts.EXTRA_TRIGGER_TOKEN, token)
+        runCatching { ctx.sendBroadcast(intent) }
+            .onSuccess {
+                log(tagName, "AA setup trigger -> AAP device=$address")
+                HookAuditLog.log("AA SETUP TRIGGER device=$address")
+            }
+            .onFailure {
+                log(tagName, "AA setup trigger broadcast failed", it)
+                HookAuditLog.log(
+                    "AA SETUP TRIGGER failed: ${it.javaClass.simpleName}: ${it.message}"
+                )
+            }
     }
 
     private fun registerRouteReceiver() {

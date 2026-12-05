@@ -67,6 +67,8 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 "AapRootKeepAlive",
                 "AapVideoCodec",
                 "AapMaxResolution",
+                "AapVideoWidth",
+                "AapVideoHeight",
                 "AapVideoFps",
                 "AapVideoBitrate",
                 "AapVideoProfile",

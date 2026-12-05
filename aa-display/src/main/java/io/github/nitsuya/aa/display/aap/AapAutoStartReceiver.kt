@@ -9,13 +9,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.ParcelUuid
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import io.github.nitsuya.aa.display.aap.wireless.WirelessConnector
+import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.RouteAuditLog
+import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 
 /**
  * AAP 路线的车机蓝牙自启入口。
@@ -39,15 +42,23 @@ import io.github.nitsuya.aa.display.util.RouteAuditLog
  */
 class AapAutoStartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        handle(context, intent, source = "manifest")
+        val uid = if (Build.VERSION.SDK_INT >= 34) sentFromUid else -1
+        val pkg = if (Build.VERSION.SDK_INT >= 34) sentFromPackage else null
+        handle(context, intent, source = "manifest", senderUid = uid, senderPackage = pkg)
     }
 
     companion object {
         private const val TAG = "AADisplay_AapAutoStart"
         private const val DUPLICATE_START_WINDOW_MS = 2_000L
 
+        /** WSEM 触发是权威信号，但要压掉 manifest/dynamic 两个接收器各投递一次。 */
+        private const val AA_TRIGGER_DEDUPE_MS = 1_500L
+
         @Volatile
         private var lastStartAt = 0L
+
+        @Volatile
+        private var lastAaTriggerAt = 0L
 
         @Volatile
         private var dynamicRegistered = false
@@ -60,7 +71,14 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                 val appContext = context.applicationContext
                 val receiver = object : BroadcastReceiver() {
                     override fun onReceive(c: Context?, i: Intent?) {
-                        if (c != null && i != null) handle(c, i, source = "dynamic")
+                        if (c != null && i != null) {
+                            val uid = if (Build.VERSION.SDK_INT >= 34) sentFromUid else -1
+                            val pkg = if (Build.VERSION.SDK_INT >= 34) sentFromPackage else null
+                            handle(
+                                c, i, source = "dynamic",
+                                senderUid = uid, senderPackage = pkg,
+                            )
+                        }
                     }
                 }
                 val filter = IntentFilter().apply { ACTIONS.forEach(::addAction) }
@@ -75,7 +93,13 @@ class AapAutoStartReceiver : BroadcastReceiver() {
             }.onFailure { Log.w(TAG, "dynamic BT receiver register failed", it) }
         }
 
-        fun handle(context: Context, intent: Intent, source: String) {
+        fun handle(
+            context: Context,
+            intent: Intent,
+            source: String,
+            senderUid: Int = -1,
+            senderPackage: String? = null,
+        ) {
             val action = intent.action ?: return
             if (action !in ACTIONS) return
             RouteAuditLog.install(context)
@@ -95,6 +119,14 @@ class AapAutoStartReceiver : BroadcastReceiver() {
             }
             if (missing.isNotEmpty()) {
                 RouteAuditLog.log("receiver[$source] ignored: missing ${missing.joinToString { it.substringAfterLast('.') }}")
+                return
+            }
+
+            // WSEM 门禁拦住 AA 无线 setup 的瞬间，hook 会发这个内部广播；
+            // 此时车机 AA RFCOMM 服务才真正就绪，直接用它拉起 AAP，避免 ACL
+            // 太早重试/退避导致上车几分钟后才连上。
+            if (action == AapConsts.ACTION_AA_SETUP_TRIGGER) {
+                handleAaSetupTrigger(context, intent, source, senderUid, senderPackage)
                 return
             }
 
@@ -198,18 +230,115 @@ class AapAutoStartReceiver : BroadcastReceiver() {
             BluetoothDevice::class.java.getMethod("isConnected").invoke(device) as Boolean
         }.getOrDefault(false)
 
-        private fun startService(context: Context, device: BluetoothDevice?, source: String) {
+        /**
+         * WSEM 门禁 hook 发来的触发：带车机地址，来源必须是 gearhead。
+         *
+         * 这里不要求 SDP 缓存里已经有 AA UUID —— 有些车机只有在 WSEM 开始时才
+         * 打开 RFCOMM，缓存可能一直是空的。
+         */
+        private fun handleAaSetupTrigger(
+            context: Context,
+            intent: Intent,
+            source: String,
+            senderUid: Int,
+            senderPackage: String?,
+        ) {
+            val expectedToken = runCatching {
+                AADisplayConfig.AapTriggerToken.get(
+                    SharedPreferencesAccess.openForHooks(context, AADisplayConfig.ConfigName)
+                )
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+            val providedToken = intent.getStringExtra(AapConsts.EXTRA_TRIGGER_TOKEN)
+            val tokenOk = expectedToken != null &&
+                providedToken != null &&
+                expectedToken == providedToken
+            val senderOk = isTrustedAaSetupSender(context, senderUid, senderPackage)
+            if (!tokenOk && !senderOk) {
+                RouteAuditLog.log(
+                    "receiver[$source] AA setup trigger rejected: " +
+                        "token=${if (providedToken == null) "missing" else "mismatch"} " +
+                        "senderUid=$senderUid senderPkg=$senderPackage"
+                )
+                return
+            }
+            RouteAuditLog.log(
+                "receiver[$source] AA setup trigger auth=${if (tokenOk) "token" else "sender"}"
+            )
+            val address = intent.getStringExtra(AapConsts.EXTRA_DEVICE_ADDRESS)
+            if (address.isNullOrBlank()) {
+                RouteAuditLog.log("receiver[$source] AA setup trigger ignored: no address")
+                return
+            }
+            val device = runCatching {
+                BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(address)
+            }.getOrNull()
+            if (device == null) {
+                RouteAuditLog.log("receiver[$source] AA setup trigger ignored: bad address $address")
+                return
+            }
+            if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                RouteAuditLog.log("receiver[$source] AA setup trigger ignored: ${device.address} not bonded")
+                return
+            }
+            RouteAuditLog.log(
+                "receiver[$source] AA setup trigger device=${device.address} " +
+                    "name=${runCatching { device.name }.getOrNull()}"
+            )
+            AapHeadUnitMemory.remember(context, device.address)
+            startService(context, device, source = "aa-setup", force = true)
+        }
+
+        /** gearhead 的 WSEM hook 在 gearhead 进程里发广播；按发送方 uid/包名校验。 */
+        private fun isTrustedAaSetupSender(
+            context: Context,
+            senderUid: Int,
+            senderPackage: String?,
+        ): Boolean {
+            if (Build.VERSION.SDK_INT < 34) {
+                RouteAuditLog.log("receiver[aa-setup] ignored: sender verification needs API 34")
+                return false
+            }
+            val gearhead = "com.google.android.projection.gearhead"
+            val gearheadUid = runCatching {
+                context.packageManager.getPackageUid(gearhead, 0)
+            }.getOrDefault(-1)
+            return senderPackage == gearhead ||
+                (gearheadUid != -1 && senderUid == gearheadUid)
+        }
+
+        private fun startService(
+            context: Context,
+            device: BluetoothDevice?,
+            source: String,
+            force: Boolean = false,
+        ) {
             // manifest 与 dynamic 可能同时收到同一条广播；只允许其中一次真正拉起服务。
             val now = SystemClock.elapsedRealtime()
-            if (now - lastStartAt < DUPLICATE_START_WINDOW_MS) {
+            if (force) {
+                // WSEM 通常紧跟 ACL（<2s），必须绕过普通 ACL 的 2s 去重；
+                // 但仍要压掉 manifest/dynamic 对同一次 WSEM 的重复投递。
+                if (now - lastAaTriggerAt < AA_TRIGGER_DEDUPE_MS) {
+                    RouteAuditLog.log(
+                        "receiver[$source] duplicate AA trigger skipped (${now - lastAaTriggerAt}ms)"
+                    )
+                    return
+                }
+                lastAaTriggerAt = now
+            } else if (now - lastStartAt < DUPLICATE_START_WINDOW_MS) {
                 RouteAuditLog.log("receiver[$source] duplicate trigger skipped (${now - lastStartAt}ms)")
                 return
             }
             lastStartAt = now
 
             val service = Intent(context, AapEgressService::class.java)
-                .setAction(AapConsts.ACTION_START_WIRELESS)
-            if (device != null) service.putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                .setAction(
+                    if (force) AapConsts.ACTION_AA_SETUP_TRIGGER else AapConsts.ACTION_START_WIRELESS
+                )
+            if (device != null) {
+                service.putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                // 兜底：某些调用路径/调试命令只带地址字符串；服务端会用它重建 BluetoothDevice。
+                service.putExtra(AapConsts.EXTRA_DEVICE_ADDRESS, device.address)
+            }
             val result = runCatching { ContextCompat.startForegroundService(context, service) }
             RouteAuditLog.log(
                 "receiver[$source] start AAP service device=${device?.address ?: "auto"} " +
@@ -229,6 +358,7 @@ class AapAutoStartReceiver : BroadcastReceiver() {
             BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
             BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
             BluetoothAdapter.ACTION_STATE_CHANGED,
+            AapConsts.ACTION_AA_SETUP_TRIGGER,
         )
 
         private val sdpQueried = java.util.Collections.synchronizedSet(HashSet<String>())

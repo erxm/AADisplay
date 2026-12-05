@@ -51,7 +51,32 @@ object HookPreferences {
     /** 取配置；只解析一次，失败返回 null（各配置项自带默认值，功能不因此中断）。 */
     fun get(): SharedPreferences? {
         if (resolved) return cached
-        return resolve()
+        return resolve(force = false)
+    }
+
+    /**
+     * 等待配置就绪，最长 [timeoutMs]。进程刚启动时远端配置可能还没好；调用方
+     * 又必须在拿到路线后才能决定是否放行 WSEM，所以在**后台线程**里短暂等待。
+     *
+     * 与 [get] 的区别：忽略 2 秒失败退避，每 100ms 主动重试一次。只在
+     * RouteGate 的 WSEM 门禁 / 预读线程里使用，不要在 main 线程调用。
+     */
+    fun waitFor(timeoutMs: Long): SharedPreferences? {
+        if (resolved) return cached
+        get()?.let { return it }
+        val deadline = android.os.SystemClock.uptimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            if (resolved) return cached
+            val result = resolve(force = true)
+            if (result != null) return result
+            val left = deadline - android.os.SystemClock.uptimeMillis()
+            if (left <= 0L) return cached
+            try {
+                Thread.sleep(minOf(100L, left))
+            } catch (_: InterruptedException) {
+                return cached
+            }
+        }
     }
 
     /**
@@ -75,7 +100,7 @@ object HookPreferences {
     private var lastResolveFailureUptimeMs = 0L
 
     @Synchronized
-    private fun resolve(): SharedPreferences? {
+    private fun resolve(force: Boolean): SharedPreferences? {
         if (resolved) return cached
         val provider = supplier
         if (provider == null) {
@@ -84,7 +109,8 @@ object HookPreferences {
             return null
         }
         val now = android.os.SystemClock.uptimeMillis()
-        if (lastResolveFailureUptimeMs != 0L &&
+        if (!force &&
+            lastResolveFailureUptimeMs != 0L &&
             now - lastResolveFailureUptimeMs in 0 until RESOLVE_RETRY_BACKOFF_MS
         ) {
             return null

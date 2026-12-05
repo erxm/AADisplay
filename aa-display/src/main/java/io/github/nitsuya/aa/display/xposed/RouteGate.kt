@@ -1,7 +1,9 @@
 package io.github.nitsuya.aa.display.xposed
 
+import android.content.SharedPreferences
 import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * hook 进程侧的路线门禁。
@@ -19,17 +21,54 @@ object RouteGate {
     @Volatile
     private var lastKnown: String? = null
 
+    private fun readRoute(config: SharedPreferences?): String? = runCatching {
+        config ?: return@runCatching null
+        AADisplayConfig.AapRoute.get(config)
+    }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }
+
+    private fun readFresh(): String? = readRoute(HookPreferences.get())
+
     /** 当前路线；实时读取，读不到时用本进程最后一次已知值，再退回原版。 */
     fun route(): String {
-        val fresh = runCatching {
-            val config = HookPreferences.get() ?: return@runCatching null
-            AADisplayConfig.AapRoute.get(config)
-        }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        val fresh = readFresh()
         if (fresh != null) {
             lastKnown = fresh
             return fresh
         }
         return lastKnown ?: AapConsts.ROUTE_LEGACY
+    }
+
+    /**
+     * 等待路线就绪。进程刚启动时 [HookPreferences] 有 2 秒失败退避，如果 WSEM
+     * 恰好在窗口内触发，[route] 会退回 legacy，导致 AAP 路线下原版无线 setup
+     * 漏过门禁（2026-12-01 中午现象）。WSEM 在后台线程调用本方法，短暂等待
+     * 配置就绪再决定；超时仍未知返回 null（调用方按原版处理）。
+     */
+    fun awaitKnown(timeoutMs: Long): String? {
+        lastKnown?.let { return it }
+        readFresh()?.let {
+            lastKnown = it
+            return it
+        }
+        val config = HookPreferences.waitFor(timeoutMs)
+        readRoute(config)?.let {
+            lastKnown = it
+            return it
+        }
+        return lastKnown
+    }
+
+    private val preloadStarted = AtomicBoolean(false)
+
+    /** 进程启动时后台预读一次，尽量在第一次 WSEM 调用前把路线缓存好。 */
+    fun preload() {
+        if (!preloadStarted.compareAndSet(false, true)) return
+        Thread({
+            awaitKnown(3_000L)
+        }, "aad-route-preload").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     /** App 的路线切换广播到达时同步一次，避免广播后远端配置短暂读不到又退回旧值。 */

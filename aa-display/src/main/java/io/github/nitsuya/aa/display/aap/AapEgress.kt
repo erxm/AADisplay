@@ -635,6 +635,22 @@ object AapEgress {
         AADisplayConfig.AapVideoFps.get(configPrefs())?.toIntOrNull()?.takeIf { it == 30 || it == 60 }
     }.getOrNull()
 
+    /**
+     * 自定义 AAP **排版/虚拟屏**尺寸。宽高都填了且范围合理才生效；否则跟随车机
+     * 内容区（`codec_resolution - width_margin/height_margin`）。
+     *
+     * 编码尺寸始终取车机**选中**的 `VideoConfiguration.codec_resolution`（随车机；
+     * 800x480 / 720p / 1080p / 1440p / 4K 及竖屏），并按 margin 内缩内容区。
+     * 自定义尺寸只改排版画布，GL 再缩放到内容区；奇数排版尺寸不会进入编码器。
+     */
+    private fun customVideoSize(): Pair<Int, Int>? {
+        val prefs = configPrefs() ?: return null
+        val width = AADisplayConfig.AapVideoWidth.get(prefs)?.toIntOrNull() ?: return null
+        val height = AADisplayConfig.AapVideoHeight.get(prefs)?.toIntOrNull() ?: return null
+        if (width !in 320..4096 || height !in 240..4096) return null
+        return width to height
+    }
+
     /** 用户固定码率（Mbps）；auto/非法值返回 null。 */
     private fun configuredBitrateMbps(): Int? = runCatching {
         AADisplayConfig.AapVideoBitrate.get(configPrefs())?.toIntOrNull()?.takeIf { it > 0 }
@@ -985,9 +1001,30 @@ object AapEgress {
             Log.w(TAG, "视频管线启动期间会话已切换，放弃")
             return
         }
-        val (width, height) = resolution(config)
+        val carSize = resolution(config)
+        val (width, height) = carSize
+        // 车机选中的 codec_resolution（固定枚举，具体尺寸随车机）才是编码尺寸；
+        // 自定义尺寸只改虚拟屏/排版画布。车机的 width_margin/height_margin 是内容区
+        // 内缩（overscan/safe area），GL 会把它作为 viewport，margin 区留黑。
+        val content = contentRect(config, width, height)
+        val customSize = customVideoSize()
+        val (uiWidth, uiHeight) = customSize ?: (content.width to content.height)
         videoWidth = width
         videoHeight = height
+        if (customSize != null) {
+            Log.i(
+                TAG,
+                "AAP 排版尺寸使用自定义 ${uiWidth}x$uiHeight；" +
+                    "车机内容区 ${content.width}x${content.height}（margin=${config.widthMargin}x${config.heightMargin}）；" +
+                    "编码 ${width}x$height（车机 codec 枚举）",
+            )
+        } else if (content.width != width || content.height != height) {
+            Log.i(
+                TAG,
+                "AAP 排版尺寸跟随车机内容区 ${content.width}x${content.height}" +
+                    "（margin=${config.widthMargin}x${config.heightMargin}）；编码 ${width}x$height",
+            )
+        }
         val fps = fpsOf(config)
         val carDpi = if (config.density > 0) config.density.toInt() else AapConsts.FALLBACK_DPI
         val realDpi = if (config.realDensity > 0) config.realDensity.toInt() else carDpi
@@ -1004,7 +1041,9 @@ object AapEgress {
         adaptiveEnabled = adaptiveBitrateEnabled()
         Log.i(
             TAG,
-            "AAP 视频参数：${width}x$height@$fps dpi=$dpi bitrate=${bitrate / 1_000_000.0}Mbps " +
+            "AAP 视频参数：UI ${uiWidth}x$uiHeight → 内容 ${content.width}x${content.height} " +
+                "→ 编码 ${width}x$height@$fps dpi=$dpi " +
+                "bitrate=${bitrate / 1_000_000.0}Mbps " +
                 "profile=${if (qualityProfile()) "high" else "baseline"} iframe=${iframeSeconds()}s " +
                 "lowLatency=${lowLatencyEncode()} adaptive=$adaptiveEnabled",
         )
@@ -1012,7 +1051,11 @@ object AapEgress {
         val channel = videoChannel ?: return
         lastVideoConfig = config
         keepScreenAwake()
-        attachAapDisplay(width, height, dpi, fps, bitrate, channel)
+        attachAapDisplay(
+            uiWidth, uiHeight, width, height,
+            content.left, content.bottom, content.width, content.height,
+            dpi, fps, bitrate, channel,
+        )
     }
 
     /**
@@ -1050,14 +1093,25 @@ object AapEgress {
      * GL 消费者的 surface；任务托管 / 输入注入 / 镜像 / 手机端悬浮窗仍由 system_server 负责。
      */
     private fun attachAapDisplay(
+        uiWidth: Int,
+        uiHeight: Int,
         width: Int,
         height: Int,
+        contentLeft: Int,
+        contentBottom: Int,
+        contentWidth: Int,
+        contentHeight: Int,
         dpi: Int,
         fps: Int,
         bitrate: Int,
         channel: VideoChannel,
     ) {
-        Log.i(TAG, "AAP 视频：system_server 建虚拟屏，App 提供 GL surface")
+        Log.i(
+            TAG,
+            "AAP 视频：system_server 建虚拟屏 ${uiWidth}x$uiHeight，" +
+                "内容区 ${contentWidth}x$contentHeight@($contentLeft,$contentBottom)，" +
+                "编码 ${width}x$height，App 提供 GL surface",
+        )
         val ctx = appContext
         if (ctx == null) {
             Log.e(TAG, "attachAapDisplay: appContext 为空，跳过")
@@ -1091,7 +1145,11 @@ object AapEgress {
                 fallbackToH264("编码器启动失败")
                 return
             }
-        val gl = AapGlVideoConsumer(width, height, enc.inputSurface, targetFps = fps)
+        val gl = AapGlVideoConsumer(
+            uiWidth, uiHeight, width, height,
+            contentLeft, contentBottom, contentWidth, contentHeight,
+            enc.inputSurface, targetFps = fps,
+        )
         try {
             gl.start()
             glConsumer = gl
@@ -1114,9 +1172,9 @@ object AapEgress {
         // App uid 自建 VD 无法脱离默认 display group，手机 Dozing 时会跟默认屏一起休眠；
         // 这里只把 GL 消费者的 surface 交给 system_server，任务托管/输入/镜像仍由它负责。
         Log.i(TAG, "system_server 建 AAP 虚拟屏，App 提供 GL surface")
-        CoreApi.onCreateAapDisplay(width, height, dpi, glSurface, object : IVirtualDisplayCreatedListener.Stub() {
+        CoreApi.onCreateAapDisplay(uiWidth, uiHeight, dpi, glSurface, object : IVirtualDisplayCreatedListener.Stub() {
             override fun onAvailableDisplay(displayId: Int, create: Boolean) {
-                handleDisplayReady(displayId, create, width, height, dpi)
+                handleDisplayReady(displayId, create, uiWidth, uiHeight, dpi)
             }
         })
         startAdaptiveBitrate()
@@ -1153,6 +1211,39 @@ object AapEgress {
             runCatching { it.stop() }
             encoder = null
         }
+    }
+
+    private data class ContentRect(
+        val left: Int,
+        val bottom: Int,
+        val width: Int,
+        val height: Int,
+    )
+
+    /**
+     * 车机 `VideoConfiguration` 的内容区（overscan/safe area）。
+     *
+     * 与原版 gearhead 的取法一致：左右各取 widthMargin/2，上下各取 heightMargin/2，
+     * 内容尺寸 = codec - margin。margin 区由 GL 清黑，不把 UI 铺进去。
+     * 车机通常给 0；非零时必须按这个矩形渲染，否则不同车机的边缘会被裁切。
+     */
+    private fun contentRect(
+        config: VideoConfiguration,
+        codecWidth: Int,
+        codecHeight: Int,
+    ): ContentRect {
+        val mw = config.widthMargin.coerceAtLeast(0)
+        val mh = config.heightMargin.coerceAtLeast(0)
+        val left = (mw / 2).coerceIn(0, (codecWidth - 1).coerceAtLeast(0))
+        val bottom = (mh / 2).coerceIn(0, (codecHeight - 1).coerceAtLeast(0))
+        var width = (codecWidth - mw).coerceAtLeast(1)
+        var height = (codecHeight - mh).coerceAtLeast(1)
+        if (width > codecWidth - left) width = (codecWidth - left).coerceAtLeast(1)
+        if (height > codecHeight - bottom) height = (codecHeight - bottom).coerceAtLeast(1)
+        if (mw >= codecWidth || mh >= codecHeight) {
+            Log.w(TAG, "车机 margin ${mw}x$mh 不小于编码 ${codecWidth}x$codecHeight，内容区已收敛")
+        }
+        return ContentRect(left, bottom, width, height)
     }
 
     private fun resolution(config: VideoConfiguration): Pair<Int, Int> =

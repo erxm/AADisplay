@@ -165,6 +165,10 @@
     <string name="pref_aap_video_codec_summary">H.264 优先 Baseline + Level 3.1；其它编码在车机未宣告或本机不支持时自动回退 H.264</string>
     <string name="pref_aap_max_resolution_title">AAP 最大分辨率</string>
     <string name="pref_aap_max_resolution_summary">在车机提供的配置里挑选不超过该值的最大分辨率；没有符合的配置时选最小可用</string>
+    <string name="pref_aap_video_width_title">自定义排版宽度</string>
+    <string name="pref_aap_video_width_summary">虚拟屏/排版画布宽度，和「自定义排版高度」同时填写才生效；留空跟随车机内容区。编码尺寸始终跟随车机选中的 codec 枚举（800x480 / 720p / 1080p / 4K 及竖屏等），画面会缩放到内容区，margin 区留黑</string>
+    <string name="pref_aap_video_height_title">自定义排版高度</string>
+    <string name="pref_aap_video_height_summary">虚拟屏/排版画布高度；可以填奇数。编码尺寸由车机枚举决定（均为偶数），与自定义排版尺寸解耦</string>
     <string name="pref_aap_video_fps_title">AAP 帧率</string>
     <string name="pref_aap_video_fps_summary">车机只宣告 30/60 两档；选 30 更省带宽/发热，60 更流畅</string>
     <string name="pref_aap_video_bitrate_title">AAP 码率</string>
@@ -191,9 +195,9 @@
     <string name="pref_aap_wireless_handshake_title">无线握手顺序</string>
     <string name="pref_aap_wireless_handshake_summary">后装无线盒子若在蓝牙 WPP 版本交换后无响应，选「适配器」；原厂车机保持自动或内置</string>
     <string name="pref_aap_root_wifi_approval_title">自动确认车机 Wi-Fi（root）</string>
-    <string name="pref_aap_root_wifi_approval_summary">首次加入车机 Wi-Fi 时用 root 临时批准网络请求，跳过系统「连接到此设备」弹窗；失败会自动回退弹窗，不修改车机 Wi-Fi 配置</string>
+    <string name="pref_aap_root_wifi_approval_summary">AAP 会话期间用 root 保持网络请求已批准，跳过系统「连接到此设备」弹窗；服务停止/切回原版后自动撤销，不修改车机 Wi-Fi 配置</string>
     <string name="pref_aap_probe_bonded_title">主动连接已配对车机</string>
-    <string name="pref_aap_probe_bonded_summary">车机蓝牙不主动回连时，AAP 路线主动向已配对且确认过无线 Android Auto 的车机发起连接；失败后逐步退避（30 秒至 5 分钟）</string>
+    <string name="pref_aap_probe_bonded_summary">车机蓝牙不主动回连时，AAP 路线主动向已配对且确认过无线 Android Auto 的车机发起连接；失败后逐步退避（30 秒至 5 分钟），连续 4 轮失败后暂停，等新的 ACL 或手动连接</string>
     <string name="pref_aap_cert_manage_title">证书管理</string>
     <string name="pref_aap_cert_manage_summary">查看当前身份、从已安装的 AA 重抽、导入/下载/切换证书</string>
     <string name="aap_cert_title">AAP 证书管理</string>

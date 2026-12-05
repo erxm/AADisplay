@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.Manifest
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ import android.util.Log
 import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.ui.main.MainActivity
+import io.github.nitsuya.aa.display.aap.wireless.WifiApproval
 import io.github.nitsuya.aa.display.aap.wireless.WirelessAutoStarter
 import io.github.nitsuya.aa.display.aap.wireless.WirelessConnector
 import io.github.nitsuya.aa.display.aap.wireless.WirelessPermissionException
@@ -46,6 +48,11 @@ class AapEgressService : Service() {
         private const val NOTIFICATION_ID = 4101
         /** 等车机重试间隔：先密后疏，避免长时间空等时每 30 秒都去连蓝牙。 */
         private val WIRELESS_WAIT_DELAYS = longArrayOf(30_000L, 60_000L, 120_000L, 300_000L)
+        /**
+         * 连续失败多少轮后暂停自动重试。之后由新的 ACL（AapAutoStartReceiver）或用户
+         * 手动连接重新开始；避免车机不在时每 5 分钟无限 RFCOMM + 系统 Wi-Fi 弹窗。
+         */
+        private const val MAX_WIRELESS_WAIT_FAILURES = 4
         /** localabstract 域监听名（抄 AARE 的 aare_hu）：`adb forward tcp:5277 localabstract:aadisplay_hu`。 */
         private const val LOCAL_LISTENER = "aadisplay_hu"
 
@@ -198,8 +205,24 @@ class AapEgressService : Service() {
     @Volatile
     private var wirelessWaitAttempt = 0
 
+    /** 连续失败轮数；到上限后暂停自动重试，等新的 ACL/手动连接。 */
+    @Volatile
+    private var wirelessWaitFailures = 0
+
+    /**
+     * WSEM 触发到达时已有 RFCOMM 尝试在途：记下车机，等该尝试的 finally 结束后
+     * 立即用它重连，而不是被 `wirelessConnecting` 互斥吞掉或落回 30s 退避。
+     */
+    @Volatile
+    private var pendingAaSetupDevice: BluetoothDevice? = null
+
+    /** onDestroy 之后不要再从 in-flight 的 finally 里拉起新尝试。 */
+    @Volatile
+    private var shuttingDown = false
+
     override fun onCreate() {
         super.onCreate()
+        shuttingDown = false
         RouteAuditLog.install(this)
         RouteAuditLog.log("service onCreate")
         // 前台通知失败（权限/系统限制）不能让服务带着“必须 startForeground”的要求
@@ -214,9 +237,17 @@ class AapEgressService : Service() {
         AapEgress.onSessionRunning = {
             reconnectAttempt = 0
             wirelessWaitAttempt = 0
+            wirelessWaitFailures = 0
+            pendingAaSetupDevice = null
             handler.removeCallbacks(wirelessWaitRetry)
         }
         registerWirelessStarter()
+        if (route() == AapConsts.ROUTE_AAP) {
+            // 会话级 root Wi-Fi 批准：提前写入，避免每次请求前才设置时
+            // Wi-Fi 线程读不到新值又弹“连接到此设备”。
+            WifiApproval.beginSession()
+            Thread({ WifiApproval.approveSession(this) }, "aad-wifi-approve").start()
+        }
     }
 
     /**
@@ -248,26 +279,54 @@ class AapEgressService : Service() {
         }
     }
 
-    /** 无线连接：蓝牙已连上的车机优先，否则让连接器自己找。 */
-    private fun connectWireless(connector: WirelessConnector, device: android.bluetooth.BluetoothDevice? = null) {
+    /**
+     * 无线连接：蓝牙已连上的车机优先，否则让连接器自己找。
+     *
+     * [fromAaSetup] = true 表示这是 WSEM 门禁在 AA 无线 setup 被拦下的瞬间发来的
+     * 权威触发：如果已有尝试在途，不直接丢弃，而是排队等当前尝试结束后立即重连；
+     * 同时取消退避，保证车机刚就绪时不会因为旧的重试节奏再等几十秒。
+     */
+    private fun connectWireless(
+        connector: WirelessConnector,
+        device: android.bluetooth.BluetoothDevice? = null,
+        fromAaSetup: Boolean = false,
+    ) {
         if (AapEgress.isRunning) {
             RouteAuditLog.log("wireless connect ignored: AAP already running")
             handler.removeCallbacks(wirelessWaitRetry)
+            pendingAaSetupDevice = null
             return
         }
         if (!wirelessConnecting.compareAndSet(false, true)) {
-            RouteAuditLog.log("wireless connect ignored: attempt already in flight")
+            if (fromAaSetup && device != null) {
+                pendingAaSetupDevice = device
+                handler.removeCallbacks(wirelessWaitRetry)
+                RouteAuditLog.log(
+                    "wireless AA setup trigger queued behind in-flight attempt: ${device.address}"
+                )
+            } else {
+                RouteAuditLog.log("wireless connect ignored: attempt already in flight")
+            }
             return
         }
         // 用户在排队/重试后可能已经切回原版；别在旧路线上再发起 RFCOMM/WPP。
         if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
             wirelessConnecting.set(false)
+            pendingAaSetupDevice = null
             handler.removeCallbacks(wirelessWaitRetry)
             RouteAuditLog.log("wireless connect skipped: route/auto changed")
             return
         }
         handler.removeCallbacks(wirelessWaitRetry)
-        RouteAuditLog.log("wireless connect begin device=${device?.address ?: "auto"}")
+        // 新的 ACL / 手动连接 / WSEM 触发意味着车机重新出现：给自动重试一次完整机会。
+        if (device != null) {
+            wirelessWaitAttempt = 0
+            wirelessWaitFailures = 0
+        }
+        RouteAuditLog.log(
+            "wireless connect begin device=${device?.address ?: "auto"}" +
+                if (fromAaSetup) " trigger=aa-setup" else ""
+        )
         mode = Mode.WIRELESS
         try {
             Thread({
@@ -316,6 +375,8 @@ class AapEgressService : Service() {
                         return@Thread
                     }
                     RouteAuditLog.log("wireless transport connected; starting AapEgress")
+                    // 已拿到车机连接：WSEM 排队的那次触发不需要再跑。
+                    pendingAaSetupDevice = null
                     AapHeadUnitMemory.remember(this, target.address)
                     handler.removeCallbacks(wirelessWaitRetry)
                     AapEgress.start(
@@ -344,6 +405,20 @@ class AapEgressService : Service() {
                     }
                 } finally {
                     wirelessConnecting.set(false)
+                    // WSEM 触发在本次尝试期间到达：现在立刻用它重连，不落在退避里。
+                    val pending = pendingAaSetupDevice
+                    if (pending != null &&
+                        !shuttingDown &&
+                        route() == AapConsts.ROUTE_AAP &&
+                        autoOrManual() &&
+                        !AapEgress.isRunning
+                    ) {
+                        pendingAaSetupDevice = null
+                        RouteAuditLog.log(
+                            "wireless resume queued AA setup trigger: ${pending.address}"
+                        )
+                        connectWireless(connector, pending, fromAaSetup = true)
+                    }
                 }
             }, "aap-wireless-connect").start()
         } catch (t: Throwable) {
@@ -356,9 +431,20 @@ class AapEgressService : Service() {
     /** 主线程排队下一次等车重试；重复调用会先清掉旧的，保持只有一个。 */
     private fun scheduleWirelessWaitRetry() {
         handler.removeCallbacks(wirelessWaitRetry)
+        if (wirelessWaitFailures >= MAX_WIRELESS_WAIT_FAILURES) {
+            RouteAuditLog.log(
+                "wireless paused after $wirelessWaitFailures failed rounds; " +
+                    "wait for next ACL or manual connect",
+            )
+            return
+        }
+        wirelessWaitFailures++
         val delay = WIRELESS_WAIT_DELAYS[wirelessWaitAttempt.coerceAtMost(WIRELESS_WAIT_DELAYS.lastIndex)]
         wirelessWaitAttempt = (wirelessWaitAttempt + 1).coerceAtMost(WIRELESS_WAIT_DELAYS.lastIndex)
-        RouteAuditLog.log("wireless waiting for car; retry in ${delay / 1000}s")
+        RouteAuditLog.log(
+            "wireless waiting for car; retry in ${delay / 1000}s " +
+                "($wirelessWaitFailures/$MAX_WIRELESS_WAIT_FAILURES)",
+        )
         handler.postDelayed(wirelessWaitRetry, delay)
     }
 
@@ -446,6 +532,8 @@ class AapEgressService : Service() {
             AapConsts.ACTION_STOP -> {
                 // 停止时不仅断已有 session，还要取消可能正在跑的 RFCOMM/WPP/Wi-Fi join，
                 // 并清掉等车重试，避免刚停就又被 am 拉起来。
+                shuttingDown = true
+                pendingAaSetupDevice = null
                 handler.removeCallbacks(wirelessWaitRetry)
                 runCatching { wirelessConnector?.abortInFlight() }
                 AapEgress.stop()
@@ -458,8 +546,11 @@ class AapEgressService : Service() {
                 listenLocal()
                 return START_NOT_STICKY
             }
-            AapConsts.ACTION_START_WIRELESS -> {
-                // 这个 action 只来自蓝牙自启/root keeper，属于自动路径。
+            AapConsts.ACTION_START_WIRELESS,
+            AapConsts.ACTION_AA_SETUP_TRIGGER -> {
+                // ACTION_START_WIRELESS 来自蓝牙自启/root keeper；ACTION_AA_SETUP_TRIGGER
+                // 来自 WSEM 门禁 hook，都是自动路径。
+                val fromAaSetup = intent.action == AapConsts.ACTION_AA_SETUP_TRIGGER
                 manualSession = false
                 if (route() != AapConsts.ROUTE_AAP) {
                     Log.i(TAG, "当前路线为原版，忽略无线 AAP 请求")
@@ -471,25 +562,44 @@ class AapEgressService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                // 蓝牙自启/keeper 直接发这个 action，不走 [start]；这里补一次编码回退复位，
+                // 蓝牙自启/keeper/WSEM 直接发这个 action，不走 [start]；这里补一次编码回退复位，
                 // 否则上次会话回退到 H.264 后会一直固定，用户改编码也不生效。
                 AapEgress.resetCodecFallback()
                 registerWirelessStarter()
                 val connector = wirelessConnector
                     ?: WirelessConnector(this, wirelessLog).also { wirelessConnector = it }
                 // 蓝牙 ACL 广播可能比服务启动早：接收器把车机对象一起带进来，省一次 SDP 查询。
-                val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val parcelableDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                 }
-                connectWireless(connector, device)
+                // 兜底：跨进程触发/调试命令可能只带地址字符串。
+                val device = parcelableDevice ?: intent
+                    .getStringExtra(AapConsts.EXTRA_DEVICE_ADDRESS)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { address ->
+                        runCatching {
+                            BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(address)
+                        }.getOrNull()
+                    }
+                if (fromAaSetup) {
+                    RouteAuditLog.log(
+                        "AA setup trigger action: device=${device?.address ?: "null"} " +
+                            "inflight=${wirelessConnecting.get()}"
+                    )
+                }
+                connectWireless(connector, device, fromAaSetup = fromAaSetup)
                 return START_STICKY
             }
             else -> {
                 // 「连接」按钮带 EXTRA_MANUAL：自动连接关闭时也要为本次会话连接。
                 manualSession = intent?.getBooleanExtra(AapConsts.EXTRA_MANUAL, false) == true
+                if (manualSession) {
+                    wirelessWaitAttempt = 0
+                    wirelessWaitFailures = 0
+                }
                 // USB 正常路径受路线闸门限制：原版路线由 gearhead 自己处理投影。
                 if (route() != AapConsts.ROUTE_AAP) {
                     Log.i(TAG, "当前路线为原版，忽略 USB 直连请求")
@@ -602,6 +712,8 @@ class AapEgressService : Service() {
 
     override fun onDestroy() {
         RouteAuditLog.log("service onDestroy")
+        shuttingDown = true
+        pendingAaSetupDevice = null
         markForegroundActive(false)
         AapEgress.onSessionClosed = null
         AapEgress.onSessionRunning = null
@@ -615,6 +727,8 @@ class AapEgressService : Service() {
         // [B3] 关掉还挂着的监听（accept 线程会以 SocketException 退出，幂等无害）。
         closeListeners()
         AapEgress.stop()
+        // 会话结束：撤销 root Wi-Fi 批准（root 命令会阻塞，放后台）。
+        Thread({ WifiApproval.releaseSession(this) }, "aad-wifi-release").start()
         super.onDestroy()
     }
 
