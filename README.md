@@ -122,6 +122,19 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 
 本仓库整体按根目录 [LICENSE](LICENSE)（GPL-3.0）分发。
 
+## Shizuku 免 root 支持（实验）
+
+在模块未激活、没有 LSPosed/root 的设备上，可以用 Shizuku（ADB/shell，非 root）运行
+AAP 后端；模块可用时仍优先 Root，Shizuku 不参与。仅支持 AAP 路线，原版 AA 路线在
+Shizuku 模式下禁用。
+
+已实现 Shizuku UserService 建屏/输入/镜像/最近任务/音频、App 进程手机悬浮窗、屏幕
+常亮与解锁、投屏后直接打开指定应用，以及可选的“Shizuku 模式禁用 Android Auto”
+（退出时自动恢复）。无线 AAP 自动连接仍不完整：Wi-Fi 批准、WSEM 竞争、无 keeper、
+首次 bind 竞态均待处理，详见 [docs/SHIZUKU_NO_ROOT.md](docs/SHIZUKU_NO_ROOT.md)。
+
+该功能为实验分支，**不发布 release**。
+
 ## 功能
 
 - 两条路线：原版 Android Auto 路线与不依赖 AA 的 AAP 直连路线，主界面随时切换。
@@ -140,6 +153,8 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 
 - Android 12 及以上（SDK 31+）
 - Root + LSPosed（或兼容的 Xposed 框架）
+- 或：Shizuku 13.x（ADB/shell，非 root）——实验性，仅 AAP 路线，
+  见 [docs/SHIZUKU_NO_ROOT.md](docs/SHIZUKU_NO_ROOT.md)
 - 原版路线：需要安装 Android Auto（`com.google.android.projection.gearhead`）
 - AAP 路线：不需要安装 Android Auto；校验证书链的车机需要可用的 CarService 证书
 
@@ -157,6 +172,9 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
      AAP 视频编码、AAP 最大分辨率
    - 高级设置 →「AAP 证书」：查看、重抽、导入、下载、密钥库管理
    - 连接 AA 时禁用 Waze / Google 地图，隐藏车机 UI 控件，强制全屏、护眼与 Gboard 修正
+
+Shizuku 免 root 模式的启动步骤、已验证能力和限制见
+[docs/SHIZUKU_NO_ROOT.md](docs/SHIZUKU_NO_ROOT.md)。
 
 ## 测试环境
 
