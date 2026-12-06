@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
  * App 通过 [pull] 取 PCM，再按 AAP `AudioChannel` 发给车机。不需要 Shizuku，也不需要
  * App 的 RECORD_AUDIO。
  *
- * 第一阶段只做 MEDIA。GUIDANCE / SYSTEM 的独立通道后续再加；导航 TTS 多数走
+ * 当前只支持 MEDIA。GUIDANCE / SYSTEM 的独立通道后续再加；导航 TTS 多数走
  * USAGE_MEDIA，会随 MEDIA 混音一起被采集。
  */
 object SystemAudioCapture {
@@ -53,7 +53,7 @@ object SystemAudioCapture {
     /**
      * 可选的 AudioRecord attribution Context。
      *
-     * system_server 里保持 null（e7 原行为）；Shizuku UserService 以 shell uid 运行时
+     * system_server 里保持 null（Root 基线行为）；Shizuku UserService 以 shell uid 运行时
      * 由调用方传入 com.android.shell 的 Context，满足 AudioFlinger 的归属校验。
      * 共享实现不感知 Shizuku 类型，避免原路径依赖 Shizuku 代码。
      */
@@ -273,7 +273,7 @@ object SystemAudioCapture {
             .setBufferSizeInBytes(bufferBytes)
         // 调用方给出的归属 Context（Shizuku UserService 用 com.android.shell）。
         // AudioFlinger 会校验 attributionSource 的包名必须属于调用 uid，否则 -20。
-        // system_server 路径不传，保持 e7 行为完全不变。
+        // system_server 路径不传，保持 Root 基线行为完全不变。
         audioAttributionContext?.let { ctx ->
             runCatching {
                 builder.javaClass

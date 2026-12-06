@@ -496,7 +496,7 @@ class AaVirtualDisplayAdapter(
      */
     override fun getRecentTaskForWindow(withSnapshot: Boolean): RecentTask = getRecentTask(withSnapshot)
 
-    /** system_server 侧 ICoreManager.getRecentTask() 仍按 e7 语义取快照。 */
+    /** system_server 侧 ICoreManager.getRecentTask() 仍按 Root 基线语义取快照。 */
     fun getRecentTask(withSnapshot: Boolean = true): RecentTask {
         return try{
             RecentTask(

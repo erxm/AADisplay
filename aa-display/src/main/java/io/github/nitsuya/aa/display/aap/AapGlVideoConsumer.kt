@@ -21,12 +21,13 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /**
- * AAP 视频：system_server 建的虚拟屏 surface 不直接交给硬件编码器，而是先落进本进程的
- * [SurfaceTexture]（一个 GL 消费者），再由 GL 把它画进编码器输入面。
+ * AAP 视频：当前特权后端（Root: system_server；Shizuku: UserService）创建的虚拟屏
+ * surface 不直接交给硬件编码器，而是先落进本进程的 [SurfaceTexture]（一个 GL 消费者），
+ * 再由 GL 把它画进编码器输入面。
  *
  * 目的：原方案（AA 版）里虚拟屏的消费者是 gearhead 车机 UI 里的 TextureView
- * ——一个每帧主动拉取的 GL 消费者，模块从未让 system_server 的虚拟屏把 buffer
- * 直接交给 MediaCodec 的 GraphicBufferSource。今天 SurfaceFlinger 挂死的现场
+ * ——一个每帧主动拉取的 GL 消费者，模块没有让虚拟屏把 buffer 直接交给 MediaCodec 的
+ * GraphicBufferSource。今天 SurfaceFlinger 挂死的现场
  * 恰好都是“编码器一帧没出”。这里把消费路径改回与原方案同构（VD → SurfaceTexture
  * → GL → 编码器），用来判定挂死是否与“VD 直连编码器输入面”有关。
  *

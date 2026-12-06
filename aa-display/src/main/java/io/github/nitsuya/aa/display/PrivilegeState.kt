@@ -8,7 +8,7 @@ enum class PrivilegeBackend {
     /** 模块自身的 system_server 进程（uid 1000）。 */
     SYSTEM,
 
-    /** LSPosed 模块已激活，CoreManager 走 system_server binder（e7 原路径）。 */
+    /** LSPosed 模块已激活，CoreManager 走 system_server binder（Root 基线路径）。 */
     ROOT,
 
     /** 模块不可用，但 Shizuku 已运行并授权，特权操作在 UserService(shell uid) 里执行。 */

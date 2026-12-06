@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
 import kotlin.math.pow
 
 /**
- * AAP 媒体音频出口（第一阶段只做 MEDIA）。
+ * AAP 媒体音频出口（当前只支持 MEDIA）。
  *
  * system_server 用 REMOTE_SUBMIX 采集手机播放混音，App 通过 [CoreApi.pullAapAudio]
  * 拉进本地 [AudioPullRing]；这里按 20 ms 一包把原始 s16 PCM 发给车机的

@@ -206,20 +206,19 @@ object AapEgress {
 
     /**
      * 投屏期间持 SCREEN_BRIGHT_WAKE_LOCK（与原版模块 interactiveMonitor 非 MIUI 分支同款）：
-     * 手机不因超时息屏 → keyguard 不触发 → system_server 建的 AAP 虚拟屏不会被 keyguard
-     * sleep token 睡掉。
+     * 手机不因超时息屏 → keyguard 不触发 → AAP 虚拟屏不会被 keyguard sleep token 睡掉。
      *
      * 背景（2026-11-21）：锁屏后车机画面变成锁屏时钟。已试过 `setShouldShowWithInsecureKeyguard(true)`
      * （display 11 上一次生效、display 2/12 上不生效，疑似 HyperOS 对非 trusted 屏不看这个标记）
      * 和 flags 加 CAN_SHOW_WITH_INSECURE_KEYGUARD（DisplayDeviceInfo 里存活但 WMS 不认），
-     * 均不可靠；唯一稳定的路径就是不进 keyguard。按电源键显式锁屏仍会锁（与原版模块
-     * 不开 ScreenOffReplaceLockScreen 时一致）。
+     * 均不可靠；唯一稳定的路径就是不进 keyguard。按电源键显式锁屏仍会锁：Root 后端
+     * 未开启 ScreenOffReplaceLockScreen 时如此，Shizuku 后端也无法拦截电源键。
      */
     private fun keepScreenAwake() {
         if (keepAwakeLock?.isHeld == true) return
         val ctx = appContext ?: return
         runCatching {
-            // 默认策略与 e7 相同：SCREEN_BRIGHT|ACQUIRE_CAUSES_WAKEUP。
+            // 默认策略与 Root 基线相同：SCREEN_BRIGHT|ACQUIRE_CAUSES_WAKEUP。
             // Shizuku 后端会替换成自己的策略（App 进程不持亮屏锁）。
             val lock = AapProjectionPower.acquire(ctx)
             keepAwakeLock = lock
@@ -855,7 +854,7 @@ object AapEgress {
                     " configs=${sink.videoConfigsList.map { describe(it) }}"
             )
         }
-        // 第一阶段只开车机的 MEDIA 音频 sink。导航 TTS 多数走 USAGE_MEDIA，
+        // 当前只开车机的 MEDIA 音频 sink。导航 TTS 多数走 USAGE_MEDIA，
         // 会随 REMOTE_SUBMIX 混音一起过来；GUIDANCE/SYSTEM 独立通道后续再加。
         val audioService = response.channelsList.firstOrNull {
             it.hasMediaSinkService() &&
@@ -1199,8 +1198,9 @@ object AapEgress {
     }
 
     /**
-     * AAP 视频：system_server 建 VirtualDisplay（保留 ALWAYS_UNLOCKED），App 只提供
-     * GL 消费者的 surface；任务托管 / 输入注入 / 镜像 / 手机端悬浮窗仍由 system_server 负责。
+     * AAP 视频：由当前特权后端创建 VirtualDisplay（Root 为 system_server，Shizuku 为
+     * UserService），App 只提供 GL 消费者的 surface；任务托管 / 输入注入 / 镜像 /
+     * 手机端悬浮窗分别由对应后端负责。
      */
     private fun attachAapDisplay(
         uiWidth: Int,
@@ -1218,7 +1218,7 @@ object AapEgress {
     ) {
         Log.i(
             TAG,
-            "AAP 视频：system_server 建虚拟屏 ${uiWidth}x$uiHeight，" +
+            "AAP 视频：请求创建虚拟屏 ${uiWidth}x$uiHeight，" +
                 "内容区 ${contentWidth}x$contentHeight@($contentLeft,$contentBottom)，" +
                 "编码 ${width}x$height，App 提供 GL surface",
         )
@@ -1306,10 +1306,10 @@ object AapEgress {
             encoder = null
             return
         }
-        // 由 system_server 建 VirtualDisplay（保留 ALWAYS_UNLOCKED）。
+        // 由当前特权后端建 VirtualDisplay（Root: system_server；Shizuku: UserService）。
         // App uid 自建 VD 无法脱离默认 display group，手机 Dozing 时会跟默认屏一起休眠；
-        // 这里只把 GL 消费者的 surface 交给 system_server，任务托管/输入/镜像仍由它负责。
-        Log.i(TAG, "system_server 建 AAP 虚拟屏，App 提供 GL surface")
+        // 这里只把 GL 消费者的 surface 交给 CoreApi，任务托管/输入/镜像由对应后端负责。
+        Log.i(TAG, "请求创建 AAP 虚拟屏，App 提供 GL surface")
         CoreApi.onCreateAapDisplay(uiWidth, uiHeight, dpi, glSurface, object : IVirtualDisplayCreatedListener.Stub() {
             override fun onAvailableDisplay(displayId: Int, create: Boolean) {
                 handleDisplayReady(displayId, create, uiWidth, uiHeight, dpi)

@@ -8,7 +8,7 @@ import android.media.AudioFormat
  * 采集侧（system_server [SystemAudioCapture]）与 App 侧（`AapAudioEgress` / `AudioPullRing`）
  * 都只读这里的数字，避免 SETUP 声明的格式与环里实际 PCM 漂移（漂移 = 车机静音）。
  *
- * 第一阶段只做 MEDIA：48 kHz stereo s16。GUIDANCE / SYSTEM 的独立通道后续再加。
+ * 当前只支持 MEDIA：48 kHz stereo s16。GUIDANCE / SYSTEM 的独立通道后续再加。
  */
 internal object AudioTapFormats {
     const val MEDIA_SAMPLE_RATE = 48_000

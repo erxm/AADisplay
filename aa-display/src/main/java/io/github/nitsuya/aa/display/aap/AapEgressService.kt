@@ -175,7 +175,7 @@ class AapEgressService : Service() {
     private val wirelessConnecting = AtomicBoolean(false)
 
     /**
-     * 等车机期间的有界重试。车机可能在服务起来之前就连上了（开机/解锁竞态），
+     * 等车机期间的有界重试。车机可能在服务起来之前就连上了（开机/用户解锁后竞态），
      * 错过 ACL 边沿后不能只等下一次广播；每 30s 重新扫一遍已连接车机。
      * 只在 route=aap 且（自动连接或手动会话）时排队，服务销毁时由
      * handler.removeCallbacksAndMessages 清掉。

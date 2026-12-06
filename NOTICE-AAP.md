@@ -1,8 +1,9 @@
 # AAP 路线：第三方代码来源与许可声明
 
-本仓库的「不依赖 Android Auto 的 AAP 投屏路线」（基线 `main@89d03f2`），
-主要参考并受益于 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) 的工作：AAP 直连的
-整体思路、连接顺序（蓝牙 ACL → WPP → 车机热点 → TCP AAP）以及无线连接实现，都来自该分支。
+本仓库的「不依赖 Android Auto 的 AAP 投屏路线」最初基于 `main@89d03f2`（v0.24#17.8-e3），
+当前主线已演化为 `0.24#18.1-e7`（`1f0b516`）。该路线主要参考并受益于
+[lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) 的工作：AAP 直连的整体思路、
+连接顺序（蓝牙 ACL → WPP → 车机热点 → TCP AAP）以及无线连接实现，都来自该分支。
 本项目在此基础上按自身结构做了裁剪与最小整合。
 
 > **适用性说明**：大多数情况下，[lagXkjy 的分支](https://github.com/lagXkjy/AADisplay)

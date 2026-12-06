@@ -4,7 +4,7 @@ package io.github.nitsuya.aa.display.shizuku
  * Shizuku UserService 的扩展动作。
  *
  * 这些能力不属于原版 [io.github.nitsuya.aa.display.xposed.ICoreManager] 的公共契约
- * （AIDL 保持 e7 原样），通过已有的 `testCode(String)` 通道下发，避免为 Shizuku
+ * （AIDL 保持 Root 基线原样），通过已有的 `testCode(String)` 通道下发，避免为 Shizuku
  * 单独扩接口、也避免 root 路径感知这些字段。
  */
 object ShizukuTestCode {

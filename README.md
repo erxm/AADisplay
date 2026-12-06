@@ -36,9 +36,15 @@ AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://githu
 蓝牙 ACL → WPP → 加入车机热点 → TCP AAP。**大多数情况下 lagXkjy 的分支功能更完整、
 适用性更广**；本仓库只做了与「原版路线共存」所需的最小裁剪。
 
-在 AAP 路线下，虚拟屏由 system_server 创建（保留 `ALWAYS_UNLOCKED` 等特权 flags），
-模块 App 只提供 GL 消费者的 surface；system_server 同时负责任务托管、输入注入、镜像
-与手机端悬浮窗。原版路线的建屏 / 销毁路径保持不变。
+AAP 路线的建屏后端取决于当前特权后端：
+
+- **Root/LSPosed**：system_server 创建 VirtualDisplay（保留 `ALWAYS_UNLOCKED` 等特权 flags），
+  并负责任务托管、输入注入、镜像与手机端悬浮窗；模块 App 只提供 GL 消费者的 surface。
+- **Shizuku**：Shizuku UserService（shell uid 2000）创建 VirtualDisplay，App 进程创建
+  手机端悬浮窗；任务、输入、镜像仍转发给 UserService。
+
+两条后端都通过 `CoreApi.onCreateAapDisplay()` 进入同一条 AAP 视频/任务链路。原版路线的
+建屏 / 销毁路径保持不变。
 
 ### 设备内审计
 
@@ -70,7 +76,7 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 - keeper 每 30 秒检查 `AapEgressService`，不在就用 root
   `am start-foreground-service` 拉起；读取 route / AapEnabled / keepalive，
   切回原版或关闭开关后退出。
-- 重启后 keeper 会等 `/data/data` 解锁可读，再拉起服务。
+- 重启后 keeper 会等 `/data/data` 完成 FBE 解密、可读后再拉起服务。
 - keeper 回收按 `ps -A -o PID,ARGS` 的精确 argv（`sh <keeper 路径>`）匹配并排除
   root shell 自身；PID 文件用于新 keeper 的所有权判断（旧 keeper 看到 pid 被替换
   就退出）。不依赖 `/proc/<pid>/cmdline` 的 NUL/`tr` 解析。
@@ -128,12 +134,13 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 AAP 后端；模块可用时仍优先 Root，Shizuku 不参与。仅支持 AAP 路线，原版 AA 路线在
 Shizuku 模式下禁用。
 
-已实现 Shizuku UserService 建屏/输入/镜像/最近任务/音频、App 进程手机悬浮窗、屏幕
-常亮与解锁、投屏后直接打开指定应用，以及可选的“Shizuku 模式禁用 Android Auto”
-（退出时自动恢复）。无线 AAP 自动连接仍不完整：Wi-Fi 批准、WSEM 竞争、无 keeper、
-首次 bind 竞态均待处理，详见 [docs/SHIZUKU_NO_ROOT.md](docs/SHIZUKU_NO_ROOT.md)。
+已实现 Shizuku UserService 建屏/输入/镜像/最近任务/音频、App 进程手机悬浮窗、
+投屏期间保持亮屏/自动唤醒、投屏后直接打开指定应用，以及可选的“Shizuku 模式禁用
+Android Auto（pm suspend）”（退出时自动恢复）。Shizuku 不能拦截电源键，也不能绕过密码锁屏。
+无线 AAP 自动连接仍不完整：Wi-Fi 批准、WSEM 竞争、无 keeper、首次 bind 竞态均待处理，
+详见 [docs/SHIZUKU_NO_ROOT.md](docs/SHIZUKU_NO_ROOT.md)。
 
-该功能为实验分支，**不发布 release**。
+该功能为实验分支，**不单独发布 release/tag**；构建产物沿用 `0.24#18.1-e7` 的版本号。
 
 ## 功能
 
@@ -164,7 +171,8 @@ Shizuku 模式下禁用。
 2. 在 LSPosed 中为以下作用域启用模块（**模块自身不要勾选为作用域**）：
    - Android Auto（仅原版路线需要）
    - 系统框架（System Framework）
-3. 重启设备。模块 hook 了 `system_server`，**每次更新模块后都必须重启才能生效**。
+3. 重启设备（Root/LSPosed 路径）。模块 hook 了 `system_server`，**每次更新模块后都必须
+   重启才能生效**；Shizuku 路径没有 system_server hook，重新安装并重新绑定 UserService 即可。
 4. 打开 AADisplay：
    - 主界面「投屏路线」选择原版 / AAP，AAP 路线下可查看状态、连接/停止
    - 自动打开（Auto Open）、默认启动应用、延迟销毁时间
@@ -178,20 +186,28 @@ Shizuku 免 root 模式的启动步骤、已验证能力和限制见
 
 ## 测试环境
 
-当前版本 `0.24#18.1-e7`（versionCode `3035`）。AA 18.1 锚点、路线仲裁、
-AAP 排版/编码解耦（编码跟随车机 codec 枚举与 margin 内容区）、WSEM 触发 AAP、
-AAP MEDIA 音频、设备内审计与 root keeper 已在设备上运行/静态验证；真实车机无线
-AAP 的 Wi-Fi 弹窗抑制仍需复测。
-以下为已验证的运行环境：
+当前版本 `0.24#18.1-e7`（versionCode `3035`）。以下为当前测试环境与验证状态：
 
-| 项目 | 版本 |
+| 项目 | 版本 / 状态 |
 |---|---|
 | 系统 | HyperOS `3.0.307.6`（Android 16） |
 | Android Auto | `18.1.664444-release` |
 | Xposed 框架 | LSPosed 2.2.0 |
 | 车机端 | DHU（Desktop Head Unit，800x480 / 170dpi） |
 
-本版面向 Android Auto 18.1；其他 AA 版本、机型与真实车机未做验证。
+已在测试设备上验证：
+
+- Root/LSPosed 路径：原版 AA 投屏、AAP 建屏/编码/音频、锁屏出画、销毁与重连。
+- Shizuku 路径：AAP 建屏、悬浮窗/镜像/输入/最近任务、断开收尾、60 秒内重连。
+- 设备内审计、root keeper 部署、AAP 证书抽取。
+
+仅静态检查或仍需复测：
+
+- 两条路线热切换与 WSEM 门禁的真实车机行为。
+- 真实车机 USB / 无线 AAP。
+- Android 12–15 与其他厂商 ROM 的逐版本兼容性。
+- Shizuku 路径在 AA 18.1 下的单独复测记录（现有记录主要来自 AA 17.8 环境）。
+
 逐项验证记录见 [CHANGELOG.md](CHANGELOG.md)，各版本更新说明见 [docs/releases/](docs/releases)。
 
 ## 已知的系统限制

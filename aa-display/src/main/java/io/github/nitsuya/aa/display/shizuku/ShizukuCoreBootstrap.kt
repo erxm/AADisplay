@@ -31,7 +31,7 @@ object ShizukuCoreBootstrap {
 
     fun maybeStart(context: Context) {
         val appContext = context.applicationContext
-        // 模块/root 可用时绝不初始化 Shizuku 后端；root 路线保持 e7 原行为。
+        // 模块/root 可用时绝不初始化 Shizuku 后端；root 路线保持 Root 基线行为。
         if (PrivilegeState.isRoot()) {
             clearShizukuCoreBackend()
             AapProjectionPower.setPolicy(null)

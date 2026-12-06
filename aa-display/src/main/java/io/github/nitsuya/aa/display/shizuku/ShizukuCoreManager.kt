@@ -17,7 +17,7 @@ import io.github.nitsuya.aa.display.xposed.IVirtualDisplayCreatedListener
  * 所有特权操作转发给 UserService；手机端悬浮窗由 [ShizukuPhoneWindows] 在 App 进程创建。
  *
  * 原版 CoreManager（system_server binder）与这里没有任何共享状态，root 路线不会
- * 创建/调用这个对象，因此不会污染 e7 的建屏、锁屏与音频行为。
+ * 创建/调用这个对象，因此不会污染 Root 基线的建屏、锁屏与音频行为。
  */
 object ShizukuCoreManager : ICoreManager {
     private const val TAG = "AAD_ShizukuCoreManager"

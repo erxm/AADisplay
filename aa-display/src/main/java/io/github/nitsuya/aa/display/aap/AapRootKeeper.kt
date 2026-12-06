@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * 不可靠。这里用 root 起一个独立 keeper（/data/adb/aadisplay/aap-keeper.sh）：
  * - 每 30 秒检查 AapEgressService 是否在跑，不在就用 root `am start-foreground-service` 拉起；
  * - 读取 AapRoute / AapEnabled / AapRootKeepAlive，切回原版或关闭开关后自行退出；
- * - 写入 /data/adb/service.d 启动脚本，重启后 boot 时先等待 /data/data 解锁可读，再拉起服务。
+ * - 写入 /data/adb/service.d 启动脚本，重启后 boot 时先等待 /data/data 完成 FBE 解密、可读后再拉起服务。
  *
  * 注意：AapEgressService 本身仍以 App uid 运行（Android Service 不能跑在 uid 0）；
  * "root 身份"指的是这个独立守护进程。写入的是 /data/adb，不碰系统分区。

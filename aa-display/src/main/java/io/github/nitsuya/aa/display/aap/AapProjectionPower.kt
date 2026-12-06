@@ -6,7 +6,7 @@ import android.os.PowerManager
 /**
  * AAP 投屏期间的屏幕电源策略。
  *
- * 默认实现与 e7 完全一致：App 进程持 SCREEN_BRIGHT|ACQUIRE_CAUSES_WAKEUP。
+ * 默认实现与 Root 基线完全一致：App 进程持 SCREEN_BRIGHT|ACQUIRE_CAUSES_WAKEUP。
  * Shizuku 后端没有 system_server 宿主，MIUI 会把 App 的亮屏锁标成 DISABLED；
  * 该后端在启动时用自己的实现替换默认策略，root/module 路径永远不会走到 Shizuku 实现。
  */
@@ -32,7 +32,7 @@ object AapProjectionPower {
 
     fun acquire(context: Context): PowerManager.WakeLock? = policy.acquire(context)
 
-    /** 仅 Shizuku 后端使用；传 null 恢复默认的 e7 行为。 */
+    /** 仅 Shizuku 后端使用；传 null 恢复默认的 Root 基线行为。 */
     fun setPolicy(newPolicy: Policy?) {
         policy = newPolicy ?: defaultPolicy
     }

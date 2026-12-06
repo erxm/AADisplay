@@ -28,7 +28,7 @@ val IsSystemEnv by lazy {
  * 特权后端入口。
  *
  * - system_server(uid 1000)：直接用自己的 CoreManagerService；
- * - 模块已激活：CoreManager（走 system_server binder，e7 原路径）；
+ * - 模块已激活：CoreManager（走 system_server binder，Root 基线路径）；
  * - 模块不可用但 Shizuku 已授权：ShizukuCoreManager（UserService）。
  *
  * Shizuku 的绑定是异步的，所以这里用可替换的 [activeBackend]，不用 lazy 固化。
@@ -98,7 +98,7 @@ class Application: android.app.Application() {
         AapRootKeeper.sync(this)
         // Shizuku 模式可能禁用了 AA；启动时同步一次，Root 可用时用 root 兜底恢复。
         ShizukuAaDisabler.sync(this)
-        // 模块/root 可用时完全不用 Shizuku：root 路线的建屏/锁屏行为必须与 e7 一致。
+        // 模块/root 可用时完全不用 Shizuku：root 路线的建屏/锁屏行为必须与 Root 基线一致。
         if (!PrivilegeState.isRoot()) {
             // AAP + Shizuku：无 LSPosed/root 时，特权后端跑在 UserService（shell uid）。
             // Provider 的 binder 可能晚于 Application.onCreate 才就绪，先注册监听再尝试。

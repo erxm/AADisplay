@@ -41,13 +41,14 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Shizuku UserService：以 shell（uid 2000）或 root（uid 0）身份运行特权操作。
  *
- * 第一阶段只覆盖 AAP 出画面需要的链路：
+ * 当前覆盖 AAP 出画面与手机端控制需要的链路：
  * - 用 shell 身份创建 VirtualDisplay（App 只提供 GL surface）；
  * - 设置 IME/锁屏/system decor 等显示策略；
  * - 通过 `am start --display` 启动车机 launcher/车机应用；
- * - 注入触摸和按键。
+ * - 注入触摸和按键、托管任务、镜像、最近任务与 REMOTE_SUBMIX 音频采集。
  *
- * 手机侧悬浮窗、镜像、最近任务、音频采集等尚未迁移，对应方法先安全降级。
+ * 手机端悬浮窗由 App 进程的 `ShizukuPhoneWindows` 创建，通过 `PhoneWindowHost`
+ * 把输入/镜像/任务转发到这里。
  */
 @Keep
 class ShizukuCoreService(private val serviceContext: Context) : ICoreManager.Stub() {
@@ -69,7 +70,7 @@ class ShizukuCoreService(private val serviceContext: Context) : ICoreManager.Stu
     @Volatile
     private var watchdogRunning = true
 
-    /** 投屏期间让手机屏幕常亮、不锁屏（shell 身份执行，原版路线不受影响）。 */
+    /** 投屏期间保持亮屏、阻止自动锁屏（shell 身份执行；有密码时不能绕过安全锁屏）。 */
     @Volatile
     private var screenKeepAlive = false
     private var screenWakeLock: PowerManager.WakeLock? = null
@@ -315,7 +316,7 @@ class ShizukuCoreService(private val serviceContext: Context) : ICoreManager.Stu
         return event
     }
 
-    // ---- 占位：尚未迁移的能力 ----
+    // ---- 任务 / 镜像 / 扩展动作 ----
 
     override fun moveTaskId(taskId: Int, isVirtualDisplay: Boolean) {
         // 手机端多任务面板左右拖动：在车机虚拟屏和主屏之间搬任务。
@@ -420,7 +421,7 @@ class ShizukuCoreService(private val serviceContext: Context) : ICoreManager.Stu
     }.getOrDefault(RecentTask(emptyList(), emptyList()))
 
     override fun testCode(action: String?) {
-        // AIDL 保持 e7 原样，Shizuku 专属的 overlay/电池白名单/AA 开关通过 testCode 下发。
+        // AIDL 保持 Root 基线原样，Shizuku 专属的 overlay/电池白名单/AA 开关通过 testCode 下发。
         val parsed = ShizukuTestCode.parse(action.orEmpty()) ?: return
         val (command, value) = parsed
         when (command) {
@@ -698,13 +699,13 @@ class ShizukuCoreService(private val serviceContext: Context) : ICoreManager.Stu
     }
 
     /**
-     * 投屏期间强制屏幕常亮、不锁屏。
+     * 投屏期间保持屏幕常亮、阻止自动锁屏。
      *
      * App 的 SCREEN_BRIGHT wake lock 会被 MIUI PowerKeeper 标成 DISABLED；这里改用
      * shell(uid 2000) 身份持有，并同时用 svc/settings/locksettings 兜底：
      * - svc power stayon true（保持唤醒）
      * - screen_off_timeout 设为最大（不自动熄屏）
-     * - locksettings set-disabled true（不锁屏）
+     * - locksettings set-disabled true（尝试禁用锁屏；有密码时系统可能忽略）
      * 会话结束时按原值恢复。所有命令都只在 Shizuku UserService 里执行。
      */
     private fun enableScreenKeepAlive() {

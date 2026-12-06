@@ -19,12 +19,12 @@ import java.util.concurrent.Executors
  *
  * 没有 LSPosed 模块时，AA 的无线 setup 不会被 WSEM 拦截，可能先占住车机的
  * RFCOMM/Wi-Fi，导致 AAP 自动连接失败。这里在“Shizuku 后端 + AAP 路线”时
- * 用 UserService(shell) 执行 `pm disable-user` 临时禁用 AA；退出该组合时恢复。
+ * 用 UserService(shell) 执行 `pm suspend` 临时挂起 AA；退出该组合时 `pm unsuspend`。
  *
- * 只恢复本模块禁用的状态：如果 AA 在开启本功能前就已经是禁用状态（用户自己
- * 禁的），不会接管，也不会在退出时擅自启用。
+ * 只恢复本模块执行过 `pm suspend` 的状态：如果 AA 在开启本功能前就已经被用户
+ * 禁用/挂起，不会接管，也不会在退出时擅自启用。
  *
- * Root 路径不执行禁用；但如果上一次 Shizuku 会话留下了禁用状态、而模块/Root
+ * Root 路径不执行挂起；但如果上一次 Shizuku 会话留下了 suspend 状态、而模块/Root
  * 已经恢复，则用 root 兜底恢复一次，避免 AA 永久不可用。
  */
 object ShizukuAaDisabler {

@@ -627,7 +627,7 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
     }
 
     /**
-     * AAP 路线 A：system_server 建 VD。App 只提供 GL surface。
+     * AAP 建屏（Root 后端）：system_server 建 VD，App 只提供 GL surface。
      * 与 legacy 建屏共用 [launchDisplayAttach]，因此保留 TRUSTED/OWN_DISPLAY_GROUP/ALWAYS_UNLOCKED，
      * 手机锁屏/Doze 时车机画面仍能继续。
      */

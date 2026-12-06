@@ -12,8 +12,9 @@ import java.nio.ByteBuffer
 /**
  * Surface → H.264 / H.265 / VP9 / AV1 编码器。
  *
- * 输入面由本进程 GL 消费者写入；虚拟屏由 system_server 创建（`onCreateAapDisplay`），
- * 所以这里不需要 MediaProjection，也不需要再抓一次屏。
+ * 输入面由本进程 GL 消费者写入；虚拟屏由当前特权后端创建（Root: system_server；
+ * Shizuku: UserService，统一经 `CoreApi.onCreateAapDisplay`），所以这里不需要
+ * MediaProjection，也不需要再抓一次屏。
  *
  * 输出按 AAP 视频通道的约定：每帧 10 字节头部由 [net.prototux.aare.aap.channels.VideoChannel.sendFrame]
  * 自己写，调用方只要保证给的 ByteArray 在 offset 之前留出 10 字节即可。
