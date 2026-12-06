@@ -169,6 +169,27 @@
             app:summary="@string/pref_view_route_audit_summary"
             app:iconSpaceReserved="false" />
 
+        <Preference
+            app:key="ShizukuAuthorize"
+            app:persistent="false"
+            app:title="@string/pref_shizuku_title"
+            app:summary="@string/pref_shizuku_summary"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            app:key="OverlayAuthorize"
+            app:persistent="false"
+            app:title="@string/pref_overlay_title"
+            app:summary="@string/pref_overlay_summary_missing"
+            app:iconSpaceReserved="false" />
+
+        <rikka.material.preference.MaterialSwitchPreference
+            app:key="ShizukuDisableAa"
+            app:defaultValue="false"
+            app:title="@string/pref_shizuku_disable_aa_title"
+            app:summary="@string/pref_shizuku_disable_aa_summary"
+            app:iconSpaceReserved="false" />
+
     </PreferenceCategory>
 
 </PreferenceScreen>

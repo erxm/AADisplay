@@ -32,6 +32,9 @@
         android:protectionLevel="signature" />
     <uses-permission android:name="io.github.nitsuya.aa.display.permission.HEAD_UNIT_SERVER" />
 
+    <!-- Shizuku：AAP 特权后端的 shell 授权（由 Shizuku 管理器在运行时确认）。 -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+
     <!-- 路线切换广播：模块 App → gearhead 主进程，要求发送方持有本模块签名权限。 -->
     <permission
         android:name="io.github.nitsuya.aa.display.permission.ROUTE_CONTROL"
@@ -47,6 +50,9 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- 投屏期间持 SCREEN_BRIGHT_WAKE_LOCK，避免超时息屏触发 keyguard sleep token 把虚拟屏睡掉 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Shizuku 后端把手机端悬浮窗放在 App 进程，需要 overlay 权限；
+         LSPosed/root 路线仍在 system_server 建窗，不依赖这个权限。 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- AAP 连接属于 connectedDevice；dataSync 仅作为缺少蓝牙/USB 授权时的兜底 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -214,6 +220,16 @@
                 android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
                 android:resource="@xml/aap_usb_accessory_filter" />
         </activity>
+        <!-- Shizuku API 通过该 provider 把 Shizuku 服务的 binder 交给本 App。
+             permission 防止普通应用直接访问；authorities 固定为包名 + .shizuku。 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
     </application>
 
 </manifest>

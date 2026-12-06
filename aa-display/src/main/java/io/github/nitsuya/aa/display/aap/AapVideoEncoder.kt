@@ -32,6 +32,8 @@ class AapVideoEncoder(
     private val lowLatency: Boolean = false,
     private val onCodecConfig: (ByteArray) -> Unit,
     private val onFrame: (buf: ByteArray, offset: Int, length: Int, ptsUs: Long, key: Boolean) -> Unit,
+    /** 编码器非主动失效时回调（息屏/系统回收等）；主动 stop() 不会触发。 */
+    private val onFailure: (() -> Unit)? = null,
 ) {
 
     private companion object {
@@ -42,6 +44,14 @@ class AapVideoEncoder(
 
     private var codec: MediaCodec? = null
     private var thread: Thread? = null
+
+    /** 编码器仍可产帧；drain 线程异常退出或 stop() 后为 false。 */
+    @Volatile
+    private var alive = false
+
+    /** 主动停止中：此时 drain 线程的异常不应触发上层重建。 */
+    @Volatile
+    private var stopping = false
 
     /** 诊断计数：每秒打一条，用来判断 SF 挂死时编码器是否还在出帧。 */
     private val outFrames = java.util.concurrent.atomic.AtomicLong()
@@ -155,6 +165,8 @@ class AapVideoEncoder(
                 c.start()
                 codec = c
                 running = true
+                stopping = false
+                alive = true
                 thread = Thread(::drainLoop, "aap-video-encoder").apply {
                     isDaemon = true
                     start()
@@ -182,6 +194,9 @@ class AapVideoEncoder(
     /** 已产出的帧数；息屏/唤醒后用来判断编码器是不是停了。 */
     fun framesEmitted(): Long = outFrames.get()
 
+    /** drain 线程仍在运行且未失效。用于区分“静态画面没新帧”和“编码器已死”。 */
+    fun isAlive(): Boolean = alive && running
+
     /** 车机丢帧后会要求关键帧，这里强制下一条编码为 IDR。 */
     fun requestKeyFrame() {
         val c = codec ?: return
@@ -201,6 +216,8 @@ class AapVideoEncoder(
     }
 
     fun stop() {
+        stopping = true
+        alive = false
         running = false
         thread?.join(500)
         thread = null
@@ -221,6 +238,10 @@ class AapVideoEncoder(
                 c.dequeueOutputBuffer(info, TIMEOUT_US)
             } catch (e: IllegalStateException) {
                 Log.w(TAG, "编码器已失效", e)
+                alive = false
+                if (!stopping) {
+                    runCatching { onFailure?.invoke() }
+                }
                 break
             }
             when {

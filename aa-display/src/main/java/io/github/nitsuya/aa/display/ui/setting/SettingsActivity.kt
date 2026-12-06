@@ -1,7 +1,11 @@
 package io.github.nitsuya.aa.display.ui.setting
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +20,12 @@ import io.github.duzhaokun123.template.bases.BaseActivity
 import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.databinding.ActivitySettingsBinding
+import io.github.nitsuya.aa.display.shizuku.ShizukuAaDisabler
+import io.github.nitsuya.aa.display.shizuku.ShizukuCoreBootstrap
+import io.github.nitsuya.aa.display.shizuku.ShizukuCoreClient
+import io.github.nitsuya.aa.display.shizuku.ShizukuSupport
+import io.github.nitsuya.aa.display.shizuku.ShizukuTestCode
+import rikka.shizuku.Shizuku
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.GoogleMapsOnAaManager
 import io.github.nitsuya.aa.display.util.HeadUnitServerController
@@ -83,6 +93,9 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 "AapWirelessHandshake",
                 "AapRootWifiApproval",
                 "AapProbeBondedHeadUnit",
+                "ShizukuAuthorize",
+                "OverlayAuthorize",
+                "ShizukuDisableAa",
             )
 
             fun newInstance(@XmlRes resId: Int): SettingsFragment =
@@ -90,6 +103,24 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                     arguments = Bundle().apply { putInt(ARG_XML, resId) }
                 }
         }
+
+        private val shizukuPermissionListener =
+            Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+                if (requestCode == ShizukuSupport.REQUEST_CODE) {
+                    refreshShizukuSummary()
+                    if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                        context?.let { ctx ->
+                            ShizukuCoreBootstrap.onPermissionGranted(ctx)
+                            ShizukuCoreClient.ensureBound(ctx) { message ->
+                                toast(message)
+                                refreshShizukuSummary()
+                            }
+                        }
+                    } else {
+                        toast("Shizuku 授权被拒绝")
+                    }
+                }
+            }
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             // preferenceTheme 由 Theme.AADisplay 提供（PreferenceFragmentCompat 在
@@ -118,6 +149,34 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
                 )
                 true
             }
+            findPreference<Preference>("ShizukuAuthorize")?.setOnPreferenceClickListener {
+                val ctx = context ?: return@setOnPreferenceClickListener false
+                when {
+                    !ShizukuSupport.isRunning() -> {
+                        toast(getString(R.string.pref_shizuku_not_running))
+                        true
+                    }
+                    !ShizukuSupport.isGranted() -> {
+                        ShizukuSupport.requestPermission()
+                        true
+                    }
+                    else -> {
+                        // 已授权：绑定一次 UserService，确认 shell 身份和进程可用。
+                        ShizukuCoreClient.ensureBound(ctx) { message ->
+                            toast(message)
+                            refreshShizukuSummary()
+                        }
+                        true
+                    }
+                }
+            }
+            findPreference<Preference>("OverlayAuthorize")?.setOnPreferenceClickListener {
+                val ctx = context ?: return@setOnPreferenceClickListener false
+                tryOverlayGrant(ctx)
+                true
+            }
+            refreshShizukuSummary()
+            refreshOverlaySummary()
             findPreference<Preference>(AADisplayConfig.AapRootKeepAlive.key)
                 ?.setOnPreferenceChangeListener { _, _ ->
                     // preference 会在 listener 返回后才落盘；post 保证 sync 读到新值。
@@ -223,19 +282,30 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
 
         override fun onResume() {
             super.onResume()
+            ShizukuAaDisabler.sync(requireContext())
             preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
+            ShizukuSupport.addPermissionListener(shizukuPermissionListener)
             applyRouteVisibility()
             refreshChoiceSummaries()
+            refreshShizukuSummary()
+            refreshOverlaySummary()
         }
 
         override fun onPause() {
             preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
+            ShizukuSupport.removePermissionListener(shizukuPermissionListener)
             super.onPause()
         }
 
         override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
             if (key == AADisplayConfig.AapRoute.key) {
                 applyRouteVisibility()
+                if (AADisplayConfig.AapRoute.get(sp) == AapConsts.ROUTE_AAP) {
+                    context?.let { ShizukuCoreBootstrap.maybeStart(it) }
+                }
+            }
+            if (key == AADisplayConfig.ShizukuDisableAa.key) {
+                context?.let { ShizukuAaDisabler.sync(it) }
             }
             SharedPreferencesAccess.makeReadableForHooks(requireContext(), AADisplayConfig.ConfigName)
         }
@@ -348,6 +418,96 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
             choiceSpecs.forEach { spec ->
                 val pref = findPreference<Preference>(spec.key) ?: return@forEach
                 updateChoiceSummary(pref, spec)
+            }
+        }
+
+        private fun refreshShizukuSummary() {
+            val pref = findPreference<Preference>("ShizukuAuthorize") ?: return
+            pref.summary = buildString {
+                append(ShizukuSupport.statusText())
+                if (ShizukuCoreClient.service != null) {
+                    append("；UserService 已连接")
+                } else {
+                    ShizukuCoreClient.lastError?.let { append("；$it") }
+                }
+            }
+        }
+
+        private fun refreshOverlaySummary() {
+            val pref = findPreference<Preference>("OverlayAuthorize") ?: return
+            val ctx = context ?: return
+            val granted = runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)
+            pref.summary = getString(
+                if (granted) R.string.pref_overlay_summary_granted
+                else R.string.pref_overlay_summary_missing
+            )
+        }
+
+        /**
+         * 悬浮窗授权：优先用 Shizuku 的 shell 身份执行 `appops set SYSTEM_ALERT_WINDOW allow`；
+         * 执行后仍被 ROM 拦住（或 Shizuku 不可用）就跳到系统授权页。
+         */
+        private fun tryOverlayGrant(ctx: Context) {
+            if (runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)) {
+                toast(getString(R.string.pref_overlay_summary_granted))
+                refreshOverlaySummary()
+                return
+            }
+            val viaShizuku: () -> Unit = {
+                io.github.nitsuya.template.bases.runIO {
+                    val ok = runCatching {
+                        val svc = ShizukuCoreClient.service ?: return@runCatching false
+                        svc.testCode(ShizukuTestCode.overlayAllow(ctx.packageName))
+                        true
+                    }.getOrDefault(false)
+                    io.github.nitsuya.template.bases.runMain {
+                        val granted = runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)
+                        refreshOverlaySummary()
+                        if (granted) {
+                            toast(getString(R.string.pref_overlay_granted_by_shizuku))
+                        } else {
+                            toast(
+                                getString(
+                                    if (ok) R.string.pref_overlay_shizuku_failed_system
+                                    else R.string.pref_overlay_shizuku_unavailable
+                                )
+                            )
+                            openOverlaySettings(ctx)
+                        }
+                    }
+                }
+            }
+            if (ShizukuCoreClient.service != null) {
+                viaShizuku()
+            } else {
+                ShizukuCoreClient.bindCore(ctx) { svc ->
+                    if (svc != null) {
+                        viaShizuku()
+                    } else {
+                        toast(getString(R.string.pref_overlay_shizuku_unavailable))
+                        openOverlaySettings(ctx)
+                    }
+                }
+            }
+        }
+
+        private fun openOverlaySettings(ctx: Context) {
+            runCatching {
+                startActivity(
+                    android.content.Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${ctx.packageName}"),
+                    )
+                )
+            }.onFailure {
+                toast("无法打开悬浮窗授权页：${it.javaClass.simpleName}")
+            }
+        }
+
+        private fun toast(message: String) {
+            if (!isAdded) return
+            runCatching {
+                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
             }
         }
 

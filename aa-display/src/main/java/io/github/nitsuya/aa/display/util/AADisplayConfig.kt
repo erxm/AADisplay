@@ -16,6 +16,9 @@ sealed class AADisplayConfig<T>(val key: String) {
     object HomePackage: StringConfig("HomePackage", null)
     // 投屏建立后额外打开的应用（可选）。留空则只显示车机桌面/launcher。
     object CarDisplayAppPackage: StringConfig("CarDisplayAppPackage", "")
+    // Shizuku 后端 + AAP 路线时禁用 Android Auto，避免 AA 抢先占用车机的 RFCOMM/Wi-Fi。
+    // 只禁用本模块禁用的状态；切回 Root、切回原版或关闭开关会自动恢复。
+    object ShizukuDisableAa: BooleanConfig("ShizukuDisableAa", false)
     object AutoOpen: BooleanConfig("AutoOpen", true)
     object DisableWazeOnAa: BooleanConfig("DisableWazeOnAa", false)
     object DisableGoogleMapsOnAa: BooleanConfig("DisableGoogleMapsOnAa", false)

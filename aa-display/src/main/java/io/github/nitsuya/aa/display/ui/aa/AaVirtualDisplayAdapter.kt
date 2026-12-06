@@ -25,6 +25,7 @@ import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.model.RecentTask
 import io.github.nitsuya.aa.display.model.RecentTaskInfo
 import io.github.nitsuya.aa.display.service.ShellManagerService
+import io.github.nitsuya.aa.display.ui.window.PhoneWindowHost
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.xposed.CoreManagerService
 import io.github.nitsuya.aa.display.xposed.HookPreferences
@@ -42,7 +43,7 @@ class AaVirtualDisplayAdapter(
       private val context: Context
     , private val config: SharedPreferences?
     , private val onReady: (suspend AaVirtualDisplayAdapter.(it:AaVirtualDisplayAdapter) -> Unit)
-) {
+) : PhoneWindowHost {
     companion object {
         const val TAG = "AADisplay_AaVirtualDisplayAdapter"
         private const val WINDOWING_MODE_PINNED = 2
@@ -84,6 +85,9 @@ class AaVirtualDisplayAdapter(
     private val mTaskStackListener = TaskStackListener()
     var mDisplayId = Display.INVALID_DISPLAY
     var mDensityDpi: Int = 0
+
+    override val displayId: Int get() = mDisplayId
+    override val densityDpi: Int get() = mDensityDpi
     /** 外接/历史 AAP 屏：VirtualDisplay 由调用方持有，system_server 只做任务托管/输入/镜像。 */
     var mExternalOwned = false
 
@@ -413,7 +417,7 @@ class AaVirtualDisplayAdapter(
         return packages
     }
 
-    fun onTouch(event: MotionEvent) {
+    override fun onTouch(event: MotionEvent) {
         if (mDisplayId == Display.INVALID_DISPLAY) return
         // Caller recycles the original immediately; inject on the serial worker with a copy.
         val copy = MotionEvent.obtain(event)
@@ -426,7 +430,7 @@ class AaVirtualDisplayAdapter(
         }
     }
 
-    fun onPressKey(action: Int) {
+    override fun onPressKey(action: Int) {
         mInputExecutor.execute {
             injectInputEvent(createKeyEvent(KeyEvent.ACTION_DOWN, action))
             injectInputEvent(createKeyEvent(KeyEvent.ACTION_UP, action))
@@ -443,7 +447,7 @@ class AaVirtualDisplayAdapter(
         }
     }
 
-    fun addMirror(surfaceControl: SurfaceControl){
+    override fun addMirror(surfaceControl: SurfaceControl){
         val sc = SurfaceControl::class.java.newInstance(args(), argTypes()) as SurfaceControl
         try{
             if(!Instances.iWindowManager.mirrorDisplay(mDisplayId, sc)){
@@ -477,7 +481,7 @@ class AaVirtualDisplayAdapter(
         mSurfaceControls.put(surfaceControl, sc)?.release()
     }
 
-    fun removeMirror(surfaceControl: SurfaceControl){
+    override fun removeMirror(surfaceControl: SurfaceControl){
         mSurfaceControls.remove(surfaceControl)?.also {sc ->
             mTransaction.apply {
                 invokeMethod("remove", args(sc), argTypes(SurfaceControl::class.java))
@@ -490,6 +494,9 @@ class AaVirtualDisplayAdapter(
      * @param withSnapshot 是否连带取任务快照。手机端镜像小窗只显示图标，
      *   传 false 可以省掉每个任务一次 getTaskSnapshot IPC 和 HardwareBuffer 包装。
      */
+    override fun getRecentTaskForWindow(withSnapshot: Boolean): RecentTask = getRecentTask(withSnapshot)
+
+    /** system_server 侧 ICoreManager.getRecentTask() 仍按 e7 语义取快照。 */
     fun getRecentTask(withSnapshot: Boolean = true): RecentTask {
         return try{
             RecentTask(
@@ -506,7 +513,7 @@ class AaVirtualDisplayAdapter(
      * Launch the app corresponding to Home key (usually the launcher)
      * Called when user presses Home key
      */
-    fun startLauncher(){
+    override fun startLauncher(){
         startHomeLauncher()
         // On some ROMs, moving Home to front auto-pins the previous video task (PiP).
         // Clean up pinned tasks on the AA virtual display so Home returns to a normal state.
@@ -764,7 +771,7 @@ class AaVirtualDisplayAdapter(
      * Move the second task to front
      * If the second task is the Home package app, move the third task to front instead
      */
-    fun moveSecondTaskToFront(){
+    override fun moveSecondTaskToFront(){
         if(mDisplayId == Display.INVALID_DISPLAY)
             return
         val allRootTaskInfosOnDisplay = Instances.iActivityTaskManager.getAllRootTaskInfosOnDisplay(mDisplayId).filter { i -> i.topActivity != null }

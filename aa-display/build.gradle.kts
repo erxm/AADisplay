@@ -169,6 +169,10 @@ dependencies {
     }
     implementation("com.github.kyuubiran:EzXHelper:1.0.3")
     implementation("com.github.topjohnwu.libsu:core:5.2.0")
+    // Shizuku：无 LSPosed/root 时以 shell(uid 2000) 身份跑特权后端。
+    // provider 负责 App 进程从 Shizuku 服务取 binder；UserService 承载建屏/输入/任务。
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     // AARE AAP 协议栈（GPL-3.0-or-later，vendored 在 vendor/aare-aap，见 NOTICE.md）。
     implementation(project(":aare-aap"))
     // 2.3.0 起 native 库按 16 KB 页对齐（Android 15+/16 KB 设备必需）；

@@ -88,6 +88,17 @@
                                 android:textColor="?colorOnPrimary"
                                 android:textSize="13sp"
                                 tools:text="0.24#18.1-e4\nAndroid Auto 18.1.664444" />
+
+                            <com.google.android.material.textview.MaterialTextView
+                                android:id="@+id/tv_privilege"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:alpha="0.85"
+                                android:fontFamily="sans-serif-medium"
+                                android:textColor="?colorOnPrimary"
+                                android:textSize="12sp"
+                                tools:text="Root 提权" />
                         </LinearLayout>
 
                         <ImageView

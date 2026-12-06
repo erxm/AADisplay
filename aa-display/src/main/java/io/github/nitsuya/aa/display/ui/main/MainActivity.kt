@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -31,11 +32,15 @@ import com.topjohnwu.superuser.Shell
 import io.github.duzhaokun123.template.bases.BaseActivity
 import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.CoreApi
+import io.github.nitsuya.aa.display.PrivilegeBackend
+import io.github.nitsuya.aa.display.PrivilegeState
 import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.aap.AapConsts
 import io.github.nitsuya.aa.display.aap.AapEgress
 import io.github.nitsuya.aa.display.aap.AapEgressService
 import io.github.nitsuya.aa.display.databinding.ActivityMainBinding
+import io.github.nitsuya.aa.display.shizuku.ShizukuAaDisabler
+import io.github.nitsuya.aa.display.shizuku.ShizukuConfigSnapshot
 import io.github.nitsuya.aa.display.ui.setting.SettingsActivity
 import io.github.nitsuya.aa.display.util.AABroadcastConst
 import io.github.nitsuya.aa.display.util.AADisplayConfig
@@ -121,54 +126,8 @@ class MainActivity :
             getString(R.string.about_version_fmt, BuildConfig.VERSION_NAME)
     }
 
-    @SuppressLint("SetTextI18n")
     override fun initData() {
-        val buildTime = CoreApi.buildTime
-        Log.d(TAG, "buildtime: $buildTime ${BuildConfig.BUILD_TIME}")
-        when (buildTime) {
-            0L -> {
-                baseBinding.ivIcon.setImageResource(R.drawable.ic_error_outline_24)
-                baseBinding.tvActive.setText(R.string.not_activated)
-                baseBinding.tvVersion.text = aaVersionText()
-                val colorError = android.R.attr.colorError
-                val colorOnError = theme.getAttr(com.google.android.material.R.attr.colorOnError).data
-                baseBinding.mcvStatus.setCardBackgroundColor(colorError)
-                baseBinding.mcvStatus.outlineAmbientShadowColor = colorError
-                baseBinding.mcvStatus.outlineSpotShadowColor = colorError
-                baseBinding.tvActive.setTextColor(colorOnError)
-                baseBinding.tvVersion.setTextColor(colorOnError)
-            }
-
-            BuildConfig.BUILD_TIME -> {
-                baseBinding.ivIcon.setImageResource(R.drawable.ic_round_check_circle_24)
-                baseBinding.tvActive.setText(R.string.activated)
-                baseBinding.tvVersion.text =
-                    "${CoreApi.versionName}\n${aaVersionText()}"
-            }
-
-            else -> {
-                baseBinding.ivIcon.setImageResource(R.drawable.ic_warning_amber_24)
-                baseBinding.tvActive.setText(R.string.need_reboot)
-                baseBinding.tvVersion.text =
-                    "${BuildConfig.VERSION_NAME}\n${aaVersionText()}"
-                baseBinding.mcvStatus.setCardBackgroundColor(
-                    MaterialColors.harmonizeWithPrimary(this, getColor(R.color.color_warning))
-                )
-                // 黄色底上用深色文字/图标，保证对比度。
-                val onWarning = getColor(R.color.miuix_text_primary)
-                baseBinding.tvActive.setTextColor(onWarning)
-                baseBinding.tvVersion.setTextColor(onWarning)
-                baseBinding.ivIcon.imageTintList = ColorStateList.valueOf(onWarning)
-                baseBinding.mcvStatus.setOnClickListener {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.need_reboot)
-                        .setPositiveButton(R.string.reboot) { _, _ ->
-                            Shell.getShell().newJob().add("reboot").exec()
-                        }
-                        .show()
-                }
-            }
-        }
+        refreshBackendStatus()
 
         if (Build.VERSION.PREVIEW_SDK_INT != 0) {
             baseBinding.systemVersion.text =
@@ -193,8 +152,123 @@ class MainActivity :
         refreshRouteCard()
     }
 
+    /**
+     * 主页状态卡：按实际可用的后端显示。
+     *
+     * - 模块/system_server 可用 → 模块已激活
+     * - 仅 Shizuku 可用 → Shizuku 已激活
+     * - 都不可用 → 未激活
+     *
+     * 每次都重新探测：用户可能在设置页刚授权 Shizuku，返回时状态需要立即变化。
+     */
+    private fun refreshBackendStatus() {
+        PrivilegeState.invalidate()
+        val snapshot = PrivilegeState.snapshot()
+        val backend = snapshot.backend
+        val buildTime = snapshot.moduleBuildTime
+        Log.d(TAG, "buildtime: $buildTime ${BuildConfig.BUILD_TIME} privilege=$backend")
+        baseBinding.tvPrivilege.text = when (backend) {
+            PrivilegeBackend.ROOT, PrivilegeBackend.SYSTEM -> getString(R.string.privilege_root)
+            PrivilegeBackend.SHIZUKU -> getString(R.string.privilege_shizuku)
+            PrivilegeBackend.NONE -> getString(R.string.privilege_none)
+        }
+        when {
+            backend == PrivilegeBackend.SHIZUKU -> applyActivatedCard(
+                R.string.activated_shizuku,
+                "${BuildConfig.VERSION_NAME}\n${aaVersionText()}",
+            )
+
+            (backend == PrivilegeBackend.ROOT || backend == PrivilegeBackend.SYSTEM) &&
+                buildTime == BuildConfig.BUILD_TIME -> applyActivatedCard(
+                R.string.activated,
+                "${CoreApi.versionName}\n${aaVersionText()}",
+            )
+
+            backend == PrivilegeBackend.ROOT || backend == PrivilegeBackend.SYSTEM ->
+                applyWarningCard()
+
+            else -> applyErrorCard()
+        }
+    }
+
+    /** 主色卡：模块或 Shizuku 后端可用。 */
+    private fun applyActivatedCard(titleRes: Int, versionText: String) {
+        val primary = MaterialColors.getColor(
+            baseBinding.mcvStatus,
+            androidx.appcompat.R.attr.colorPrimary,
+        )
+        val onPrimary = MaterialColors.getColor(
+            baseBinding.mcvStatus,
+            com.google.android.material.R.attr.colorOnPrimary,
+        )
+        baseBinding.ivIcon.setImageResource(R.drawable.ic_round_check_circle_24)
+        baseBinding.ivIcon.imageTintList = ColorStateList.valueOf(onPrimary)
+        baseBinding.tvActive.setText(titleRes)
+        baseBinding.tvVersion.text = versionText
+        baseBinding.tvActive.setTextColor(onPrimary)
+        baseBinding.tvVersion.setTextColor(onPrimary)
+        baseBinding.tvPrivilege.setTextColor(onPrimary)
+        baseBinding.mcvStatus.setCardBackgroundColor(primary)
+        baseBinding.mcvStatus.outlineAmbientShadowColor = Color.BLACK
+        baseBinding.mcvStatus.outlineSpotShadowColor = Color.BLACK
+        baseBinding.mcvStatus.setOnClickListener(null)
+    }
+
+    /** 模块在跑但版本不一致：需要重启。 */
+    @SuppressLint("SetTextI18n")
+    private fun applyWarningCard() {
+        baseBinding.ivIcon.setImageResource(R.drawable.ic_warning_amber_24)
+        baseBinding.tvActive.setText(R.string.need_reboot)
+        baseBinding.tvVersion.text = "${BuildConfig.VERSION_NAME}\n${aaVersionText()}"
+        baseBinding.mcvStatus.setCardBackgroundColor(
+            MaterialColors.harmonizeWithPrimary(this, getColor(R.color.color_warning))
+        )
+        // 黄色底上用深色文字/图标，保证对比度。
+        val onWarning = getColor(R.color.miuix_text_primary)
+        baseBinding.tvActive.setTextColor(onWarning)
+        baseBinding.tvVersion.setTextColor(onWarning)
+        baseBinding.tvPrivilege.setTextColor(onWarning)
+        baseBinding.ivIcon.imageTintList = ColorStateList.valueOf(onWarning)
+        baseBinding.mcvStatus.outlineAmbientShadowColor = Color.BLACK
+        baseBinding.mcvStatus.outlineSpotShadowColor = Color.BLACK
+        baseBinding.mcvStatus.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.need_reboot)
+                .setPositiveButton(R.string.reboot) { _, _ ->
+                    Shell.getShell().newJob().add("reboot").exec()
+                }
+                .show()
+        }
+    }
+
+    /** 两种后端都不可用。 */
+    private fun applyErrorCard() {
+        val colorError = MaterialColors.getColor(
+            baseBinding.mcvStatus,
+            android.R.attr.colorError,
+        )
+        val onError = MaterialColors.getColor(
+            baseBinding.mcvStatus,
+            com.google.android.material.R.attr.colorOnError,
+        )
+        baseBinding.ivIcon.setImageResource(R.drawable.ic_error_outline_24)
+        baseBinding.ivIcon.imageTintList = ColorStateList.valueOf(onError)
+        baseBinding.tvActive.setText(R.string.not_activated)
+        baseBinding.tvVersion.text = aaVersionText()
+        baseBinding.tvActive.setTextColor(onError)
+        baseBinding.tvVersion.setTextColor(onError)
+        baseBinding.tvPrivilege.setTextColor(onError)
+        baseBinding.mcvStatus.setCardBackgroundColor(colorError)
+        baseBinding.mcvStatus.outlineAmbientShadowColor = colorError
+        baseBinding.mcvStatus.outlineSpotShadowColor = colorError
+        baseBinding.mcvStatus.setOnClickListener(null)
+    }
+
     override fun onResume() {
         super.onResume()
+        // 授权 Shizuku 后从设置页返回时，状态卡要立即从“未激活”切到“Shizuku 已激活”。
+        refreshBackendStatus()
+        ShizukuAaDisabler.sync(this)
         refreshSettingControls()
         refreshRouteCard()
         routeHandler.removeCallbacks(routeStatusTick)
@@ -488,14 +562,24 @@ class MainActivity :
 
     private fun refreshRouteCard() {
         val aap = AADisplayConfig.AapRoute.get(appConfig) == AapConsts.ROUTE_AAP
+        // Shizuku 后端只实现 AAP；原版 AA 依赖 LSPosed/system_server，切换过去也没有后端。
+        val shizukuOnly = PrivilegeState.isShizuku()
         suppressRouteCallbacks = true
         baseBinding.switchAapAuto.isChecked = AADisplayConfig.AapEnabled.get(appConfig)
         suppressRouteCallbacks = false
+        baseBinding.btnRouteLegacy.isEnabled = !shizukuOnly
+        baseBinding.btnRouteLegacy.alpha = if (shizukuOnly) 0.5f else 1f
         updateRouteUi(aap)
     }
 
     /** 路线切换立即落盘；正在投屏时先确认，确认后先拆旧路线再启新路线。 */
     private fun applyRouteSelection(route: String, fromUser: Boolean) {
+        // 双保险：即使按钮被程序/无障碍触发，Shizuku 模式也不允许落到原版路线。
+        if (fromUser && route == AapConsts.ROUTE_LEGACY && PrivilegeState.isShizuku()) {
+            refreshRouteCard()
+            Toast.makeText(this, R.string.route_legacy_unavailable_shizuku, Toast.LENGTH_SHORT).show()
+            return
+        }
         val current = AADisplayConfig.AapRoute.get(appConfig)
         if (fromUser && route != current && isAnyRouteProjecting()) {
             MaterialAlertDialogBuilder(this)
@@ -549,6 +633,8 @@ class MainActivity :
             Toast.LENGTH_SHORT,
         ).show()
         updateRouteUi(aap)
+        // 路线变化后同步 Shizuku 模式的 AA 避让状态（切到 AAP 禁用，切回原版恢复）。
+        ShizukuAaDisabler.sync(this)
         if (aap && AADisplayConfig.AapEnabled.get(appConfig) && ensureWirelessPermissions()) {
             // 从原版投屏热切到 AAP 时，gearhead 的 WSEM 停止是异步的：给它一点时间
             // 释放 RFCOMM/WPP/车机 Wi-Fi，否则 AAP 的第一次握手容易撞上还在收尾的 AA。
@@ -1060,6 +1146,10 @@ class MainActivity :
             updateSaveButtonState()
             return
         }
+
+        // Shizuku UserService 读的是外部快照文件，不是 App 私有 SharedPreferences。
+        // 保存后必须立即刷新，否则要等 App 重启/切路线才会生效。
+        ShizukuConfigSnapshot.write(this)
 
         savedAutoOpen = baseBinding.switchAutoOpen.isChecked
         savedLauncherPackage = launcherPackage

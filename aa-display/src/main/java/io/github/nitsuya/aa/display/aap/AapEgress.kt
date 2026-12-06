@@ -31,6 +31,7 @@ import aap_protobuf.service.media.sink.message.VideoConfigurationOuterClass.Vide
 import aap_protobuf.service.media.sink.message.VideoFrameRateTypeOuterClass.VideoFrameRateType
 import io.github.nitsuya.aa.display.CoreApi
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import io.github.nitsuya.aa.display.xposed.IVirtualDisplayCreatedListener
 import net.prototux.aare.aap.AapLog
@@ -116,6 +117,21 @@ object AapEgress {
 
     @Volatile
     private var videoHeight = AapConsts.FALLBACK_HEIGHT
+
+    // ---- 视频首帧可观测性（只记录，不改变重连/重建逻辑） ----
+    @Volatile
+    private var videoFocusProjected = false
+
+    @Volatile
+    private var encoderStartedAtMs = 0L
+
+    @Volatile
+    private var codecConfigSentAtMs = 0L
+
+    @Volatile
+    private var firstEncodedFrameAtMs = 0L
+
+    private var firstFrameCheckStage = 0
 
     /** 本次视频管线的码率上限（自适应从该值往下调）。 */
     @Volatile
@@ -203,17 +219,15 @@ object AapEgress {
         if (keepAwakeLock?.isHeld == true) return
         val ctx = appContext ?: return
         runCatching {
-            val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-            // ACQUIRE_CAUSES_WAKEUP：车机上会话开始时手机多半已经熄屏躺在支架里，
-            // 亮屏锁要把屏幕直接点亮，否则锁/熄屏状态下虚拟屏还是会被睡掉。
-            val lock = pm.newWakeLock(
-                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "AADisplay:aapProjection",
-            )
-            lock.setReferenceCounted(false)
-            lock.acquire()
+            // 默认策略与 e7 相同：SCREEN_BRIGHT|ACQUIRE_CAUSES_WAKEUP。
+            // Shizuku 后端会替换成自己的策略（App 进程不持亮屏锁）。
+            val lock = AapProjectionPower.acquire(ctx)
             keepAwakeLock = lock
-            Log.i(TAG, "投屏期间保持亮屏（SCREEN_BRIGHT_WAKE_LOCK|ACQUIRE_CAUSES_WAKEUP）")
+            if (lock != null) {
+                Log.i(TAG, "投屏期间保持亮屏")
+            } else {
+                Log.i(TAG, "投屏期间不持 App 亮屏锁（后端策略）")
+            }
         }.onFailure { Log.w(TAG, "保持亮屏失败", it) }
     }
 
@@ -227,13 +241,22 @@ object AapEgress {
     private fun checkVideoAfterWake() {
         if (session == null) return
         val enc = encoder ?: return
-        val config = lastVideoConfig ?: return
+        // 编码器已经死了（息屏被系统回收/MediaCodec 失效）：帧数可能刚好 +1，
+        // 不能再用“4s 后帧数是否有变化”判断，直接重建。
+        if (!enc.isAlive()) {
+            tryRecoverVideo("唤醒后编码器已失效")
+            return
+        }
         val before = enc.framesEmitted()
         // 2026-11-21 实测教训：HUD 首帧要 ~2.3s，1.2s 的检查窗会把"刚要出帧"的
         // 管线当成停滞拆掉（display 10→11→12 反复重建都是这个误判造成的）。
         // 用 4s 窗 + 入睡帧数佐证，只有"入睡时已在出帧、唤醒后 4s 一帧没动"才重建。
         mainHandler.postDelayed({
             if (session == null || encoder !== enc) return@postDelayed
+            if (!enc.isAlive()) {
+                tryRecoverVideo("唤醒后编码器已失效（检查时）")
+                return@postDelayed
+            }
             val after = enc.framesEmitted()
             if (after == before) {
                 // 锁屏（keyguard 生效）时虚拟屏必然被 keyguard sleep token 睡掉，
@@ -323,6 +346,12 @@ object AapEgress {
         override fun run() {
             val enc = encoder ?: return
             if (session == null) return
+            // 编码器线程已经退出：不管有没有车机输入/发送积压，都立即重建。
+            if (!enc.isAlive()) {
+                mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+                tryRecoverVideo("看门狗：编码器已失效（frames=${enc.framesEmitted()}）")
+                return
+            }
             val ctx = appContext ?: return
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
@@ -367,6 +396,64 @@ object AapEgress {
         mainHandler.removeCallbacks(watchdogTick)
         watchdogLastFrames = -1
         watchdogStallTicks = 0
+    }
+
+    /**
+     * 首帧/视频焦点可观测性：只在 10s、30s 各记录一次，不触发重建。
+     *
+     * 用来区分“编码器没出帧”和“编码器出了帧但车机没拿到/没给视频焦点”。
+     * 上一次首次连接黑屏时，App 侧 AapEgress 日志已轮转，只剩 route-audit；
+     * 这个检查会写进 route-audit，下次可直接判断。
+     */
+    private val firstFrameCheck = object : Runnable {
+        override fun run() {
+            val enc = encoder ?: return
+            if (session == null) return
+            firstFrameCheckStage++
+            val elapsed = if (encoderStartedAtMs > 0) {
+                SystemClock.elapsedRealtime() - encoderStartedAtMs
+            } else {
+                -1L
+            }
+            val frames = enc.framesEmitted()
+            val line = buildString {
+                append("video first-frame check #$firstFrameCheckStage: ")
+                append("elapsedMs=$elapsed frames=$frames focus=$videoFocusProjected ")
+                append("codecConfig=${codecConfigSentAtMs > 0} ")
+                append("firstEncoded=${firstEncodedFrameAtMs > 0}")
+                if (encoderStartedAtMs > 0 && firstEncodedFrameAtMs > 0) {
+                    append(" firstFrameAfterMs=${firstEncodedFrameAtMs - encoderStartedAtMs}")
+                }
+            }
+            Log.i(TAG, line)
+            RouteAuditLog.log(line)
+            when {
+                frames == 0L -> RouteAuditLog.log(
+                    "WARN video: encoder produced 0 frames at check #$firstFrameCheckStage"
+                )
+                !videoFocusProjected -> RouteAuditLog.log(
+                    "WARN video: $frames frames encoded but car video focus not projected " +
+                        "at check #$firstFrameCheckStage"
+                )
+                !firstEncodedFrameAtMs.let { it > 0 } -> RouteAuditLog.log(
+                    "WARN video: car focus projected but no encoded frame at check #$firstFrameCheckStage"
+                )
+            }
+            if (firstFrameCheckStage < 2 && session != null && encoder != null) {
+                mainHandler.postDelayed(this, 20_000L)
+            }
+        }
+    }
+
+    private fun startFirstFrameCheck() {
+        mainHandler.removeCallbacks(firstFrameCheck)
+        firstFrameCheckStage = 0
+        mainHandler.postDelayed(firstFrameCheck, 10_000L)
+    }
+
+    private fun stopFirstFrameCheck() {
+        mainHandler.removeCallbacks(firstFrameCheck)
+        firstFrameCheckStage = 0
     }
 
     private fun tryRecoverVideo(reason: String) {
@@ -763,6 +850,10 @@ object AapEgress {
                 "车机视频编码：$chosen（偏好=$pref，可用=${byCodec.keys.joinToString()}）" +
                     " 配置=${sink.videoConfigsList.map { describe(it) }}",
             )
+            RouteAuditLog.log(
+                "video channel selected: codec=$chosen pref=$pref avail=${byCodec.keys.joinToString()}" +
+                    " configs=${sink.videoConfigsList.map { describe(it) }}"
+            )
         }
         // 第一阶段只开车机的 MEDIA 音频 sink。导航 TTS 多数走 USAGE_MEDIA，
         // 会随 REMOTE_SUBMIX 混音一起过来；GUIDANCE/SYSTEM 独立通道后续再加。
@@ -851,6 +942,7 @@ object AapEgress {
 
         override fun onVideoStart(index: Int, config: VideoConfiguration) {
             Log.i(TAG, "车机选择视频配置 #$index: ${describe(config)}")
+            RouteAuditLog.log("video start #$index: ${describe(config)}")
             // 会话建立/重协商时也保留悬浮窗：倒计时内重连（窗口还活着）不再闪一下重建，
             // 镜像窗保持打开；窗口死了的话 attach 会新建，行为不变。
             startVideo(config, keepPhoneWindows = true)
@@ -858,9 +950,15 @@ object AapEgress {
 
         override fun onVideoFocus(projected: Boolean) {
             Log.i(TAG, "视频焦点：projected=$projected")
+            videoFocusProjected = projected
+            RouteAuditLog.log(
+                "video focus projected=$projected " +
+                    "frames=${encoder?.framesEmitted() ?: -1L}"
+            )
         }
 
         override fun onKeyFrameNeeded() {
+            RouteAuditLog.log("video key frame requested (frames=${encoder?.framesEmitted() ?: -1L})")
             encoder?.requestKeyFrame()
         }
     }
@@ -1047,6 +1145,15 @@ object AapEgress {
                 "profile=${if (qualityProfile()) "high" else "baseline"} iframe=${iframeSeconds()}s " +
                 "lowLatency=${lowLatencyEncode()} adaptive=$adaptiveEnabled",
         )
+        RouteAuditLog.log(
+            "video pipeline start: ui=${uiWidth}x$uiHeight content=${content.width}x${content.height}" +
+                "@(${content.left},${content.bottom}) encode=${width}x$height@$fps " +
+                "dpi=$dpi bitrate=$bitrate"
+        )
+        videoFocusProjected = false
+        codecConfigSentAtMs = 0L
+        firstEncodedFrameAtMs = 0L
+        encoderStartedAtMs = 0L
 
         val channel = videoChannel ?: return
         lastVideoConfig = config
@@ -1069,6 +1176,9 @@ object AapEgress {
             TAG,
             if (displayId == Display.INVALID_DISPLAY) "虚拟屏创建失败"
             else "虚拟屏就绪 displayId=$displayId create=$create"
+        )
+        RouteAuditLog.log(
+            "display ready: displayId=$displayId create=$create size=${width}x$height dpi=$dpi"
         )
         if (displayId == Display.INVALID_DISPLAY) return
         // 手机端悬浮窗/任务托管已交给 system_server（沿用原版 DisplayWindow）。
@@ -1131,9 +1241,32 @@ object AapEgress {
             qualityProfile = qualityProfile(),
             iframeSeconds = iframeSeconds(),
             lowLatency = lowLatencyEncode(),
-            onCodecConfig = { data -> channel.sendCodecConfig(data, 0, data.size) },
+            onCodecConfig = { data ->
+                if (codecConfigSentAtMs == 0L) {
+                    codecConfigSentAtMs = SystemClock.elapsedRealtime()
+                    RouteAuditLog.log("video codec config sent bytes=${data.size}")
+                }
+                channel.sendCodecConfig(data, 0, data.size)
+            },
             onFrame = { buf, offset, length, ptsUs, key ->
+                if (firstEncodedFrameAtMs == 0L) {
+                    firstEncodedFrameAtMs = SystemClock.elapsedRealtime()
+                    val after = if (encoderStartedAtMs > 0) firstEncodedFrameAtMs - encoderStartedAtMs else -1L
+                    RouteAuditLog.log("video first encoded frame bytes=$length key=$key afterMs=$after")
+                }
                 channel.sendFrame(buf, offset, length, ptsUs, key) { }
+            },
+            onFailure = {
+                mainHandler.post {
+                    if (session == null) return@post
+                    val pm = appContext?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    if (pm?.isInteractive != true) {
+                        // 息屏导致的失效：等 SCREEN_ON 的检查统一处理，避免在入睡过渡里重建。
+                        Log.w(TAG, "编码器失效（息屏中），等 SCREEN_ON 后重建")
+                    } else {
+                        tryRecoverVideo("编码器失效")
+                    }
+                }
             },
         )
         encoder = enc
@@ -1145,6 +1278,11 @@ object AapEgress {
                 fallbackToH264("编码器启动失败")
                 return
             }
+        encoderStartedAtMs = SystemClock.elapsedRealtime()
+        RouteAuditLog.log(
+            "video encoder started: codec=$videoCodecType encode=${width}x$height@$fps bitrate=$bitrate"
+        )
+        startFirstFrameCheck()
         val gl = AapGlVideoConsumer(
             uiWidth, uiHeight, width, height,
             contentLeft, contentBottom, contentWidth, contentHeight,
@@ -1198,6 +1336,7 @@ object AapEgress {
     private fun stopStreamingVideo() {
         stopAdaptiveBitrate()
         stopStallWatchdog()
+        stopFirstFrameCheck()
         // 顺序很重要：先让虚拟屏摘掉输出面并释放，再停编码器。
         // 反过来会让虚拟屏攥着一个已被销毁 buffer 生产者的 surface，
         // SurfaceFlinger 合成线程会一直等帧，把整机拖死。

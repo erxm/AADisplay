@@ -50,6 +50,14 @@ object SystemAudioCapture {
     )
 
     private var appContext: Context? = null
+    /**
+     * 可选的 AudioRecord attribution Context。
+     *
+     * system_server 里保持 null（e7 原行为）；Shizuku UserService 以 shell uid 运行时
+     * 由调用方传入 com.android.shell 的 Context，满足 AudioFlinger 的归属校验。
+     * 共享实现不感知 Shizuku 类型，避免原路径依赖 Shizuku 代码。
+     */
+    private var audioAttributionContext: Context? = null
     private var appUid: Int = -1
     private var mediaRecord: AudioRecord? = null
     private var readerRunning = AtomicBoolean(false)
@@ -72,11 +80,12 @@ object SystemAudioCapture {
         if (verbose) logDebug(TAG, message)
     }
 
-    fun install(context: Context) {
+    fun install(context: Context, attributionContext: Context? = null) {
         synchronized(opLock) {
             if (appContext != null) return
             val ctx = context.applicationContext ?: context
             appContext = ctx
+            audioAttributionContext = attributionContext
             appUid = runCatching {
                 ctx.packageManager.getPackageUid(APP_PACKAGE, 0)
             }.getOrDefault(-1)
@@ -258,11 +267,23 @@ object SystemAudioCapture {
             .setChannelMask(AudioTapFormats.MEDIA_CHANNEL_MASK)
             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .build()
-        val rec = AudioRecord.Builder()
+        val builder = AudioRecord.Builder()
             .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
             .setAudioFormat(fmt)
             .setBufferSizeInBytes(bufferBytes)
-            .build()
+        // 调用方给出的归属 Context（Shizuku UserService 用 com.android.shell）。
+        // AudioFlinger 会校验 attributionSource 的包名必须属于调用 uid，否则 -20。
+        // system_server 路径不传，保持 e7 行为完全不变。
+        audioAttributionContext?.let { ctx ->
+            runCatching {
+                builder.javaClass
+                    .getMethod("setContext", Context::class.java)
+                    .invoke(builder, ctx)
+            }.onFailure {
+                logi("AudioRecord.Builder.setContext(attribution) failed", it)
+            }
+        }
+        val rec = builder.build()
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             logi("AudioRecord not initialized state=${rec.state}")
             runCatching { rec.release() }

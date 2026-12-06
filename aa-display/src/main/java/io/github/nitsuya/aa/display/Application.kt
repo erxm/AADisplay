@@ -8,21 +8,70 @@ import com.google.android.material.color.DynamicColors
 import com.topjohnwu.superuser.Shell
 import io.github.nitsuya.aa.display.aap.AapAutoStartReceiver
 import io.github.nitsuya.aa.display.aap.AapRootKeeper
+import io.github.nitsuya.aa.display.shizuku.ShizukuAaDisabler
+import io.github.nitsuya.aa.display.shizuku.ShizukuCoreBootstrap
+import io.github.nitsuya.aa.display.shizuku.ShizukuSupport
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.RemoteConfigMirror
 import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import io.github.nitsuya.aa.display.xposed.CoreManager
 import io.github.nitsuya.aa.display.xposed.CoreManagerService
+import io.github.nitsuya.aa.display.xposed.ICoreManager
 
 
 val IsSystemEnv by lazy {
     Process.myUid() == 1000
 }
-val CoreApi by lazy {
-    if(!IsSystemEnv) CoreManager
-    else CoreManagerService.instance!!
+
+/**
+ * 特权后端入口。
+ *
+ * - system_server(uid 1000)：直接用自己的 CoreManagerService；
+ * - 模块已激活：CoreManager（走 system_server binder，e7 原路径）；
+ * - 模块不可用但 Shizuku 已授权：ShizukuCoreManager（UserService）。
+ *
+ * Shizuku 的绑定是异步的，所以这里用可替换的 [activeBackend]，不用 lazy 固化。
+ * 模块/root 永远优先：只有 [installShizukuCoreBackend] 确认模块确实不可用后才会接管。
+ */
+val CoreApi: ICoreManager
+    get() {
+        if (IsSystemEnv) return CoreManagerService.instance!!
+        return activeBackend ?: CoreManager
+    }
+
+@Volatile
+private var activeBackend: ICoreManager? = null
+
+/**
+ * 仅在模块/root 后端确实不可用时才接受 Shizuku 后端。
+ *
+ * Application 启动早期 BridgeService 可能还没注册，直接判定会把 root 设备误判成
+ * “无模块”。这里短暂重试几次，仍拿不到模块构建时间才允许切换到 Shizuku。
+ */
+internal fun installShizukuCoreBackend(backend: ICoreManager) {
+    if (activeBackend === backend) return
+    repeat(5) {
+        if (PrivilegeState.moduleActive()) {
+            activeBackend = null
+            return
+        }
+        Thread.sleep(150L)
+    }
+    PrivilegeState.invalidate()
+    if (PrivilegeState.current() == PrivilegeBackend.ROOT) {
+        activeBackend = null
+        return
+    }
+    activeBackend = backend
+    PrivilegeState.invalidate()
 }
+
+internal fun clearShizukuCoreBackend() {
+    activeBackend = null
+    PrivilegeState.invalidate()
+}
+
 lateinit var App : Application
 class Application: android.app.Application() {
     init {
@@ -47,6 +96,15 @@ class Application: android.app.Application() {
         AapAutoStartReceiver.registerDynamic(this)
         // AAP + root 常驻：App 一启动就确保 root keeper 存在；它也负责重启后拉起服务。
         AapRootKeeper.sync(this)
+        // Shizuku 模式可能禁用了 AA；启动时同步一次，Root 可用时用 root 兜底恢复。
+        ShizukuAaDisabler.sync(this)
+        // 模块/root 可用时完全不用 Shizuku：root 路线的建屏/锁屏行为必须与 e7 一致。
+        if (!PrivilegeState.isRoot()) {
+            // AAP + Shizuku：无 LSPosed/root 时，特权后端跑在 UserService（shell uid）。
+            // Provider 的 binder 可能晚于 Application.onCreate 才就绪，先注册监听再尝试。
+            ShizukuSupport.install(this)
+            ShizukuCoreBootstrap.maybeStart(this)
+        }
         DynamicColors.applyToActivitiesIfAvailable(this)
     }
 

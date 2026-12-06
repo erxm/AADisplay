@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.graphics.PixelFormat
 import android.os.CountDownTimer
@@ -20,7 +21,6 @@ import io.github.nitsuya.aa.display.BuildConfig
 import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.databinding.WindowControllerBinding
 import io.github.nitsuya.aa.display.databinding.WindowMirrorBinding
-import io.github.nitsuya.aa.display.ui.aa.AaVirtualDisplayAdapter
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.xposed.CoreManagerService
 import io.github.nitsuya.aa.display.xposed.TipUtil
@@ -39,10 +39,11 @@ import kotlin.math.sqrt
 
 class DisplayWindow(
       private val mContext: Context
-    , private val displayAdapter: AaVirtualDisplayAdapter
+    , private val displayAdapter: PhoneWindowHost
     , private var mDisplayWidth: Int
     , private var mDisplayHeight: Int
     , private var mDensityDpi: Int
+    , private val config: SharedPreferences? = CoreManagerService.config
 ): View.OnTouchListener {
     companion object {
         private const val TAG = "AADisplay_DisplayWindow"
@@ -255,8 +256,8 @@ class DisplayWindow(
         override fun onTick(millisUntilFinished: Long) {}
     }
 
-    private var mScreenOffReplaceLockScreen = AADisplayConfig.ScreenOffReplaceLockScreen.get(CoreManagerService.config)
-    private val mDelayDestroyTime = AADisplayConfig.DelayDestroyTime.get(CoreManagerService.config).let { value ->
+    private var mScreenOffReplaceLockScreen = AADisplayConfig.ScreenOffReplaceLockScreen.get(config)
+    private val mDelayDestroyTime = AADisplayConfig.DelayDestroyTime.get(config).let { value ->
         if (value < 0) 0 else value
     }
 
@@ -265,7 +266,7 @@ class DisplayWindow(
         val monitor by lazy {
             Instances.powerManagerHidden.newWakeLock(
                         PowerManager.SCREEN_BRIGHT_WAKE_LOCK
-                , "${BuildConfig.APPLICATION_ID}:Monitor", displayAdapter.mVirtualDisplay.display.displayId).apply {
+                , "${BuildConfig.APPLICATION_ID}:Monitor", displayAdapter.displayId).apply {
                     setReferenceCounted(false)
             }
         }
@@ -312,7 +313,7 @@ class DisplayWindow(
                     }
                 }
                 AndroidHook.FuckAppUseApplicationContext.hook()
-                if (AADisplayConfig.ForceAppFullscreenOnProjection.get(CoreManagerService.config)) {
+                if (AADisplayConfig.ForceAppFullscreenOnProjection.get(config)) {
                     AndroidHook.AppFullscreenOnProjection.hook()
                 }
             }.onFailure { log(TAG, "interactiveMonitor.init failed", it) }
@@ -784,7 +785,7 @@ class DisplayWindow(
         mDisplayWidth = width
         mDisplayHeight = height
         // 软重连可能带新的 density，不更新会让顶栏一直显示旧值。
-        mDensityDpi = displayAdapter.mDensityDpi
+        mDensityDpi = displayAdapter.densityDpi
         mMirrorBinding?.tvVirtualDisplayInfo?.text = "$mDisplayWidth*$mDisplayHeight,$mDensityDpi"
         interactiveMonitor.init()
         // 投屏在延迟销毁倒计时内重连：取消销毁，窗口恢复有效，
@@ -1011,7 +1012,7 @@ class DisplayWindow(
             updateRecentTaskPanelSize()
             runIO {
                 // 小窗只显示图标，不取快照
-                displayAdapter.getRecentTask(withSnapshot = false).also {recentTask ->
+                displayAdapter.getRecentTaskForWindow(withSnapshot = false).also {recentTask ->
                     runMain {
                         (rvRecentTaskLeft.adapter as DisplayRecyclerViewAdapter)?.setItems(recentTask.virtualDisplay)
                         (rvRecentTaskRight.adapter as DisplayRecyclerViewAdapter)?.setItems(recentTask.mainDisplay)

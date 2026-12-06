@@ -25,7 +25,8 @@
     <!-- 模块状态 -->
     <string name="activated">模块已激活</string>
     <string name="need_reboot">需要重启生效</string>
-    <string name="not_activated">模块未激活</string>
+    <string name="not_activated">未激活</string>
+    <string name="activated_shizuku">Shizuku 已激活</string>
     <string name="reboot">立即重启</string>
     <string name="status_aa_version">Android Auto %1$s</string>
     <string name="status_aa_not_installed">Android Auto 未安装</string>
@@ -36,6 +37,9 @@
     <string name="info_root_privilege">Root 权限</string>
     <string name="info_yes">已获取</string>
     <string name="info_no">未获取</string>
+    <string name="privilege_root">Root 提权</string>
+    <string name="privilege_shizuku">Shizuku 提权</string>
+    <string name="privilege_none">未提权</string>
 
     <!-- 车机服务器（高级设置页） -->
     <string name="pref_category_head_unit">车机服务器</string>
@@ -106,6 +110,17 @@
     <string name="pref_route_audit_summary">记录蓝牙投递、设备 UUID、AAP 连接与 WSEM 拦截；关闭后停止写入</string>
     <string name="pref_root_keepalive_title">Root 常驻守护</string>
     <string name="pref_root_keepalive_summary">用 root 保持 AAP 前台服务并在重启后自动拉起；会写入 /data/adb/service.d（需要 root，不碰系统分区）</string>
+    <string name="pref_shizuku_title">Shizuku 授权</string>
+    <string name="pref_shizuku_summary">使用 Shizuku 的 shell 权限运行 AAP 投屏；点击授权或自检</string>
+    <string name="pref_shizuku_disable_aa_title">Shizuku 模式禁用 Android Auto</string>
+    <string name="pref_shizuku_disable_aa_summary">Shizuku 后端且路线为 AAP 时禁用 AA，避免它抢占车机；切回 Root、切回原版或关闭开关会自动恢复（只恢复本模块禁用的状态）。</string>
+    <string name="pref_shizuku_not_running">Shizuku 未运行：请先启动 Shizuku（非 root 用 ADB 或无线调试）</string>
+    <string name="pref_overlay_title">悬浮窗授权</string>
+    <string name="pref_overlay_summary_granted">已授权，手机端悬浮窗可用</string>
+    <string name="pref_overlay_summary_missing">未授权；点击先用 Shizuku 尝试，失败后跳到系统设置</string>
+    <string name="pref_overlay_granted_by_shizuku">Shizuku 授权成功</string>
+    <string name="pref_overlay_shizuku_unavailable">Shizuku 不可用，打开系统授权页</string>
+    <string name="pref_overlay_shizuku_failed_system">Shizuku 已执行，但系统未放行；打开系统授权页</string>
     <string name="pref_view_route_audit_title">查看日志</string>
     <string name="pref_view_route_audit_summary">查看 App 与 gearhead 钩子的路线审计记录</string>
     <string name="route_audit_title">路线日志</string>
@@ -237,6 +252,7 @@
     <string name="route_legacy">原版 · Android Auto</string>
     <string name="route_aap">AAP 直连</string>
     <string name="route_legacy_hint">依赖已安装的 Android Auto；连接车机后由 Android Auto 拉起投屏。</string>
+    <string name="route_legacy_unavailable_shizuku">Shizuku 模式仅支持 AAP 直连，原版路线不可用</string>
     <string name="route_aap_hint">不依赖 Android Auto，通过 AAP 协议直连车机（USB / 无线）。选择后会在无线握手阶段拦截 Android Auto，避免它抢占车机。</string>
     <string name="route_actual_fmt">当前生效：%1$s</string>
     <string name="route_actual_legacy_idle">原版 · 未投屏</string>
