@@ -5,6 +5,7 @@ import com.google.android.material.radiobutton.MaterialRadioButton
 import io.github.duzhaokun123.template.bases.BaseActivity
 import io.github.nitsuya.aa.display.databinding.ActivityChoiceBinding
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.AppLanguage
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 
 /**
@@ -63,7 +64,12 @@ class ChoiceActivity : BaseActivity<ActivityChoiceBinding>(ActivityChoiceBinding
                 setOnClickListener {
                     prefs.edit().putString(key, value).apply()
                     SharedPreferencesAccess.makeReadableForHooks(this@ChoiceActivity, AADisplayConfig.ConfigName)
-                    refreshChecked()
+                    if (key == AADisplayConfig.AppLanguage.key) {
+                        AppLanguage.apply(value)
+                        finish()
+                    } else {
+                        refreshChecked()
+                    }
                 }
             }
             radios += radio

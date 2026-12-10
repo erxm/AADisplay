@@ -24,3 +24,6 @@ key.jks
 # vendored modules build outputs
 /vendor/**/build/
 /vendor/**/.gradle/
+
+# 本地测试产物（scripts/aad-test.sh）
+/_test-logs/

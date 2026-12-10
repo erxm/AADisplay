@@ -22,6 +22,7 @@ import io.github.nitsuya.aa.display.xposed.hook.aa.coolwalk.CoolwalkRailMath
 import io.github.nitsuya.aa.display.xposed.hook.aa.coolwalk.RailPhase
 import io.github.nitsuya.aa.display.xposed.hook.aa.coolwalk.RailSnapshot
 import io.github.nitsuya.aa.display.xposed.audio.SystemAudioCapture
+import io.github.nitsuya.aa.display.xposed.input.SystemInputBridge
 import io.github.nitsuya.aa.display.xposed.util.Instances
 import io.github.qauxv.ui.CommonContextWrapper
 import kotlinx.coroutines.*
@@ -433,6 +434,8 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
 
             TipUtil.init(systemContext, "[AADisplay] ")
             Instances.init(systemContext)
+            runCatching { SystemInputBridge.install() }
+                .onFailure { log(TAG, "SystemInputBridge.install failed", it) }
             runCatching { SystemAudioCapture.install(systemContext) }
                 .onFailure { log(TAG, "SystemAudioCapture.install failed", it) }
 
@@ -493,6 +496,20 @@ class CoreManagerService private constructor(): ICoreManager.Stub() {
 
         fun getDisplayId(): Int{
             return mAaVirtualDisplayAdapter?.mDisplayId ?: Display.INVALID_DISPLAY
+        }
+
+        /**
+         * 把系统层转发过来的车机按键注入当前 AAP 虚拟屏。
+         *
+         * AAP 正常输入走 App 侧 [io.github.nitsuya.aa.display.aap.AapEgress] 的 input
+         * channel；这里只处理车机/厂商层绕过 AAP、直接注入到 Android 输入系统的事件。
+         * 放在 system_server 串行输入线程上执行，避免阻塞 Binder/输入分发线程。
+         */
+        fun injectKeyToActiveDisplay(keyCode: Int): Boolean {
+            val adapter = mAaVirtualDisplayAdapter ?: return false
+            if (adapter.mDisplayId == Display.INVALID_DISPLAY) return false
+            adapter.onPressKey(keyCode)
+            return true
         }
 
         fun getDensityDpi(): Int{

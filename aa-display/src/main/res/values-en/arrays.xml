@@ -1,0 +1,159 @@
+<resources>
+    <string-array name="xposed_scope" >
+        <item>android</item>
+        <item>com.google.android.projection.gearhead</item>
+        <item>com.waze</item>
+        <item>com.google.android.inputmethod.latin</item>
+        <item>com.autonavi.amapauto</item>
+        <item>com.ss.squarehome2</item>
+    </string-array>
+
+    <string-array name="app_language_keys">
+        <item>中文</item>
+        <item>English</item>
+    </string-array>
+    <string-array name="app_language_values">
+        <item>zh</item>
+        <item>en</item>
+    </string-array>
+
+    <string-array name="ime_policy_keys">
+        <item>Phone main display (recommended)</item>
+        <item>Projection virtual display</item>
+        <item>Do not show keyboard</item>
+    </string-array>
+    <string-array name="ime_policy_values">
+        <item>1</item>
+        <item>0</item>
+        <item>2</item>
+    </string-array>
+
+    <string-array name="aap_route_keys">
+        <item>Legacy (requires Android Auto)</item>
+        <item>AAP direct (no Android Auto)</item>
+    </string-array>
+    <string-array name="aap_route_values">
+        <item>legacy</item>
+        <item>aap</item>
+    </string-array>
+
+    <string-array name="aap_video_codec_keys">
+        <item>H.264 Baseline (default, Level 3.1 preferred)</item>
+        <item>Auto (prefer H.264)</item>
+        <item>H.265 / HEVC</item>
+        <item>VP9</item>
+        <item>AV1</item>
+    </string-array>
+    <string-array name="aap_video_codec_values">
+        <item>h264</item>
+        <item>auto</item>
+        <item>h265</item>
+        <item>vp9</item>
+        <item>av1</item>
+    </string-array>
+
+    <string-array name="aap_max_resolution_keys">
+        <item>Follow car preference</item>
+        <item>Up to 800×480</item>
+        <item>Up to 1280×720</item>
+        <item>Up to 1920×1080</item>
+    </string-array>
+    <string-array name="aap_max_resolution_values">
+        <item>auto</item>
+        <item>800x480</item>
+        <item>1280x720</item>
+        <item>1920x1080</item>
+    </string-array>
+
+    <string-array name="aap_video_fps_keys">
+        <item>Follow car preference</item>
+        <item>30 fps</item>
+        <item>60 fps</item>
+    </string-array>
+    <string-array name="aap_video_fps_values">
+        <item>auto</item>
+        <item>30</item>
+        <item>60</item>
+    </string-array>
+
+    <string-array name="aap_video_bitrate_keys">
+        <item>Auto (estimate by resolution)</item>
+        <item>2 Mbps</item>
+        <item>4 Mbps</item>
+        <item>6 Mbps</item>
+        <item>8 Mbps</item>
+        <item>12 Mbps</item>
+    </string-array>
+    <string-array name="aap_video_bitrate_values">
+        <item>auto</item>
+        <item>2</item>
+        <item>4</item>
+        <item>6</item>
+        <item>8</item>
+        <item>12</item>
+    </string-array>
+
+    <string-array name="aap_video_profile_keys">
+        <item>Compatibility (Baseline, Level 3.1 preferred)</item>
+        <item>Quality (High, fallback to Compatibility)</item>
+    </string-array>
+    <string-array name="aap_video_profile_values">
+        <item>compat</item>
+        <item>quality</item>
+    </string-array>
+
+    <string-array name="aap_iframe_keys">
+        <item>1 s (fastest recovery)</item>
+        <item>2 s</item>
+        <item>5 s (saves bandwidth)</item>
+    </string-array>
+    <string-array name="aap_iframe_values">
+        <item>1</item>
+        <item>2</item>
+        <item>5</item>
+    </string-array>
+
+    <string-array name="aap_density_keys">
+        <item>Car density (default)</item>
+        <item>Car real_density</item>
+    </string-array>
+    <string-array name="aap_density_values">
+        <item>density</item>
+        <item>real</item>
+    </string-array>
+
+    <string-array name="aap_audio_packet_keys">
+        <item>10 ms (low latency)</item>
+        <item>20 ms (default)</item>
+        <item>40 ms (jitter resistant)</item>
+    </string-array>
+    <string-array name="aap_audio_packet_values">
+        <item>10</item>
+        <item>20</item>
+        <item>40</item>
+    </string-array>
+
+    <string-array name="aap_audio_gain_keys">
+        <item>-12 dB</item>
+        <item>-6 dB</item>
+        <item>0 dB (original)</item>
+        <item>+6 dB</item>
+    </string-array>
+    <string-array name="aap_audio_gain_values">
+        <item>-12</item>
+        <item>-6</item>
+        <item>0</item>
+        <item>6</item>
+    </string-array>
+
+    <string-array name="aap_wireless_handshake_keys">
+        <item>Auto (built-in first, then adapter)</item>
+        <item>Built-in (standard phone order)</item>
+        <item>Adapter (aftermarket wireless box)</item>
+    </string-array>
+    <string-array name="aap_wireless_handshake_values">
+        <item>auto</item>
+        <item>builtin</item>
+        <item>adapter</item>
+    </string-array>
+</resources>

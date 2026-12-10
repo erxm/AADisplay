@@ -2,6 +2,21 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- ============ 通用 ============ -->
+    <PreferenceCategory
+        app:key="CategoryGeneral"
+        app:title="@string/pref_category_general"
+        app:iconSpaceReserved="false">
+
+        <Preference
+            app:key="AppLanguage"
+            app:persistent="false"
+            app:title="@string/pref_app_language_title"
+            app:summary="@string/pref_app_language_summary"
+            app:iconSpaceReserved="false" />
+
+    </PreferenceCategory>
+
     <!-- ============ AAP 路线 ============ -->
     <PreferenceCategory
         app:key="CategoryAapCert"

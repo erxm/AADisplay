@@ -4,6 +4,13 @@
     <string name="details">详情</string>
     <string name="xposeddescription">AADisplay</string>
 
+    <!-- 通用 -->
+    <string name="pref_category_general">通用</string>
+    <string name="pref_app_language_title">语言</string>
+    <string name="pref_app_language_summary">切换应用界面语言（仅中文 / English）</string>
+    <string name="app_language_zh">中文</string>
+    <string name="app_language_en">English</string>
+
     <!-- 菜单 -->
     <string name="menu_settings">设置</string>
     <string name="menu_github">项目主页</string>
@@ -93,6 +100,13 @@
     <string name="mirror_close">收起小窗</string>
     <string name="mirror_resize">拖动缩放，长按恢复默认大小</string>
     <string name="mirror_size_reset">已恢复默认大小</string>
+    <string name="steering_wheel_unset_fmt">方控[%1$d]未设置</string>
+    <string name="steering_wheel_long_unset_fmt">方控长按[%1$d]未设置</string>
+    <string name="steering_wheel_double_unset_fmt">方控双击[%1$d]未设置</string>
+    <string name="mirror_error_fmt">镜像失败：%1$s</string>
+    <string name="mirror_invalid">镜像 surface 无效</string>
+    <string name="window_create_failed">创建悬浮窗失败，可能需要重启模块</string>
+    <string name="event_toast_fmt">事件：%1$s</string>
 
     <!-- 高级设置页 -->
     <string name="pref_category_display">投屏显示</string>
@@ -202,6 +216,33 @@
     <string name="pref_aap_cert_manage_summary">查看当前身份、从已安装的 AA 重抽、导入/下载/切换证书</string>
     <string name="aap_cert_title">AAP 证书管理</string>
     <string name="aap_cert_status_none">没有可用证书</string>
+    <string name="aap_cert_untitled">未命名身份</string>
+    <string name="aap_cert_err_aa_not_installed">未安装 Android Auto</string>
+    <string name="aap_cert_err_key_parse">抽取成功但私钥无法解析</string>
+    <string name="aap_cert_err_download_key">私钥下载失败或内容不是 PEM</string>
+    <string name="aap_cert_err_download_cert">证书下载失败或内容不是 PEM</string>
+    <string name="aap_cert_err_private_pem">私钥格式无法解析（需要 PKCS#8 PEM 或 DER）</string>
+    <string name="aap_cert_err_no_x509">证书流里没有可解析的 X.509 证书</string>
+    <string name="aap_cert_err_cert_pem">证书格式无法解析（需要 X.509 PEM 或 DER）</string>
+    <string name="aap_cert_err_not_rsa_crt">不是 RSA CRT 私钥</string>
+    <string name="aap_cert_err_cert_not_rsa">证书不是 RSA</string>
+    <string name="aap_cert_err_modulus">私钥与证书模数不匹配</string>
+    <string name="aap_cert_source_none">无</string>
+    <string name="aap_cert_source_auto">CarService（跟随 AA 自动重抽）</string>
+    <string name="aap_cert_source_manual">CarService（手动提取）</string>
+    <string name="aap_cert_source_imported">手动导入</string>
+    <string name="aap_cert_source_downloaded">在线下载</string>
+    <string name="aap_cert_source_self_signed">自签证书</string>
+    <string name="aap_cert_has_key">有私钥</string>
+    <string name="aap_cert_no_key">无私钥</string>
+    <string name="aap_cert_switch_failed">切换失败</string>
+    <string name="aap_cert_err_read">无法读取 %1$s</string>
+    <string name="aap_cert_err_no_pem_key">没有找到 PEM 私钥</string>
+    <string name="aap_cert_err_no_cert">没有找到 X.509 证书</string>
+    <string name="aap_cert_extract_done">已从已安装的 Android Auto 提取</string>
+    <string name="aap_cert_extract_manual_done">已从 APK 提取</string>
+    <string name="aap_cert_download_done">已下载</string>
+    <string name="aap_cert_import_done">已导入</string>
     <string name="aap_cert_status_fmt">来源：%1$s\n主体：%2$s\n有效期至：%3$s\n密钥：%4$d bit（%5$s）\n公钥指纹：%6$s%7$s</string>
     <string name="aap_cert_pinned">\n状态：已固定（不随 AA 升级自动重抽）</string>
     <string name="aap_cert_extract_installed">从已安装的 Android Auto 重新提取</string>

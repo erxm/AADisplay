@@ -1,0 +1,310 @@
+<resources>
+    <string name="app_name">AADisplay</string>
+    <string name="unknown_error">Unknown error</string>
+    <string name="details">Details</string>
+    <string name="xposeddescription">AADisplay</string>
+
+    <!-- General -->
+    <string name="pref_category_general">General</string>
+    <string name="pref_app_language_title">Language</string>
+    <string name="pref_app_language_summary">Switch the app language (Chinese / English only)</string>
+    <string name="app_language_zh">中文</string>
+    <string name="app_language_en">English</string>
+
+    <!-- Menu -->
+    <string name="menu_settings">Settings</string>
+    <string name="menu_github">Project homepage</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_projection">Projection</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_about">About</string>
+
+    <!-- Projection page -->
+    <string name="title_projection_params">Projection parameters</string>
+
+    <!-- About page -->
+    <string name="about_version_fmt">Version %1$s</string>
+    <string name="about_description">Mirror a virtual display from your phone to the car</string>
+    <string name="about_footer">AADisplay · Based on Nitsuya/AADisplay · GPL-3.0</string>
+
+    <!-- Module status -->
+    <string name="activated">Module active</string>
+    <string name="need_reboot">Reboot to apply</string>
+    <string name="not_activated">Module inactive</string>
+    <string name="reboot">Reboot now</string>
+    <string name="status_aa_version">Android Auto %1$s</string>
+    <string name="status_aa_not_installed">Android Auto not installed</string>
+
+    <!-- Device info -->
+    <string name="section_device_info">Device information</string>
+    <string name="info_system_version">System version</string>
+    <string name="info_root_privilege">Root access</string>
+    <string name="info_yes">Granted</string>
+    <string name="info_no">Not granted</string>
+
+    <!-- Head unit server (advanced settings) -->
+    <string name="pref_category_head_unit">Head unit server</string>
+    <string name="head_unit_server_summary">Start Android Auto\'s head unit server (port 5277) without opening AA developer options</string>
+    <string name="head_unit_start">Start head unit server</string>
+    <string name="head_unit_stop">Stop head unit server</string>
+    <string name="head_unit_started">Head unit server started</string>
+    <string name="head_unit_stopped">Head unit server stopped</string>
+    <string name="head_unit_failed">Failed. Check that Root access is granted: %1$s</string>
+
+    <!-- Common settings -->
+    <string name="section_common_settings">Common settings</string>
+    <string name="more_settings_title">Advanced settings</string>
+    <string name="auto_open_title">Auto-start projection</string>
+    <string name="auto_open_summary">Start projection when Android Auto connects</string>
+    <string name="disable_waze_on_aa_title">Disable Waze on AA</string>
+    <string name="disable_waze_on_aa_summary">Keep Waze on the phone instead of the car (legacy route only)</string>
+    <string name="disable_waze_on_aa_apply_failed">Failed to apply \"Disable Waze on AA\"</string>
+    <string name="disable_google_maps_on_aa_title">Disable Google Maps on AA</string>
+    <string name="disable_google_maps_on_aa_summary">Keep Google Maps on the phone instead of the car (legacy route only)</string>
+    <string name="disable_google_maps_on_aa_apply_failed">Failed to apply \"Disable Google Maps on AA\"</string>
+    <string name="default_launch_package_title">Car launcher</string>
+    <string name="default_launch_package_summary">Launcher used on the car after projection; must be a launcher app, not the phone\'s default launcher</string>
+    <string name="default_launch_package_empty">Select a car launcher</string>
+    <string name="car_display_app_title">Open after projection (optional)</string>
+    <string name="car_display_app_summary">Open this app directly after projection instead of the car launcher; leave empty to show the launcher</string>
+    <string name="car_display_app_none">Not set (show car launcher)</string>
+    <string name="default_home_detected">System launcher: %1$s</string>
+    <string name="default_home_unknown">System launcher: not detected</string>
+    <string name="launcher_list_missing">No launcher apps found</string>
+    <string name="single_launcher_warning">Only one launcher is installed. Using the system launcher will crash. Install a second launcher first.</string>
+    <string name="package_same_error">Car launcher must differ from the phone\'s system launcher</string>
+    <string name="package_validation_ok">Car launcher is valid</string>
+    <string name="save_settings">Save</string>
+    <string name="delay_destroy_time_title">Delay before destroy</string>
+    <string name="delay_destroy_time_summary">Delay before destroying the virtual display after disconnecting</string>
+    <string name="delay_destroy_time_invalid">Select a valid delay</string>
+    <string name="delay_custom">Custom…</string>
+    <string name="delay_custom_hint">Custom seconds (10–86400)</string>
+    <string name="custom_delay_apply">Apply</string>
+    <string name="delay_60_seconds">60 s</string>
+    <string name="delay_120_seconds">120 s</string>
+    <string name="delay_180_seconds">180 s</string>
+    <string name="settings_saved_successfully">Settings saved</string>
+    <string name="settings_saved_pref_access_failed">Settings saved, but the module may not be able to read them</string>
+
+    <!-- Floating window -->
+    <string name="controller_open_menu">Expand control panel</string>
+    <string name="controller_hide_menu">Collapse control panel</string>
+    <string name="controller_mirror">Mirror the car display on the phone</string>
+    <string name="controller_extinguish">Screen off</string>
+    <string name="mirror_back">Back</string>
+    <string name="mirror_home">Home</string>
+    <string name="mirror_recent_task">Recents</string>
+    <string name="mirror_close">Close window</string>
+    <string name="mirror_resize">Drag to resize; long-press to reset</string>
+    <string name="mirror_size_reset">Default size restored</string>
+    <string name="steering_wheel_unset_fmt">Steering wheel [%1$d] is not configured</string>
+    <string name="steering_wheel_long_unset_fmt">Steering wheel long-press [%1$d] is not configured</string>
+    <string name="steering_wheel_double_unset_fmt">Steering wheel double-press [%1$d] is not configured</string>
+    <string name="mirror_error_fmt">Mirror failed: %1$s</string>
+    <string name="mirror_invalid">Mirror surface is invalid</string>
+    <string name="window_create_failed">Failed to create the floating window; rebooting the module may help</string>
+    <string name="event_toast_fmt">Event: %1$s</string>
+
+    <!-- Advanced settings -->
+    <string name="pref_category_display">Projection display</string>
+    <string name="pref_category_app_projection">App projection</string>
+    <string name="pref_category_fix">Compatibility fixes</string>
+    <string name="pref_category_interact">Interaction</string>
+    <string name="pref_category_shell">Shell commands</string>
+    <string name="pref_category_aa">Android Auto properties</string>
+    <string name="pref_category_diagnostics">Diagnostic logs</string>
+    <string name="pref_route_audit_title">Record route logs</string>
+    <string name="pref_route_audit_summary">Log Bluetooth delivery, device UUIDs, AAP and WSEM events; turn off to stop writing</string>
+    <string name="pref_root_keepalive_title">Root keeper</string>
+    <string name="pref_root_keepalive_summary">Keep the AAP foreground service alive and restore it after reboot; writes /data/adb/service.d (root only, never the system partition)</string>
+    <string name="pref_view_route_audit_title">View logs</string>
+    <string name="pref_view_route_audit_summary">View route audit logs from the app and gearhead hooks</string>
+    <string name="route_audit_title">Route logs</string>
+    <string name="route_audit_empty">No logs</string>
+    <string name="route_audit_refresh">Refresh</string>
+    <string name="route_audit_copy">Copy</string>
+    <string name="route_audit_clear">Clear</string>
+    <string name="route_audit_clear_confirm">Clear the current log?</string>
+    <string name="route_audit_copied">Log copied</string>
+    <string name="route_audit_path_fmt">Log file: %1$s</string>
+    <string name="route_audit_path_unavailable">Log file unavailable</string>
+    <string name="route_audit_disabled_hint">Route logging is off (Settings → Diagnostic logs)</string>
+    <string name="route_audit_note">Hook events are synced here; the raw gearhead file is in /sdcard/Android/data/com.google.android.projection.gearhead/files/</string>
+
+    <string name="pref_ime_policy_title">Keyboard location</string>
+    <string name="pref_hide_aa_ui_title">Hide car UI controls</string>
+    <string name="pref_hide_aa_ui_summary">Hide the Coolwalk rail and project full-screen; control from the phone window</string>
+    <string name="pref_force_right_angle_title">Force right angles</string>
+    <string name="pref_force_right_angle_summary">Remove rounded-corner clipping from the car image</string>
+    <string name="pref_close_launcher_dashboard_title">Block AA split-screen</string>
+    <string name="pref_close_launcher_dashboard_summary">Disable Android Auto\'s dashboard split layout</string>
+    <string name="pref_virtual_display_dpi_title">Virtual display DPI (shared)</string>
+    <string name="pref_virtual_display_dpi_summary">Empty or 0: legacy follows the phone, AAP follows the car; above 50 overrides both routes</string>
+    <string name="pref_android_auto_dpi_title">Android Auto DPI (legacy)</string>
+    <string name="pref_android_auto_dpi_summary">Legacy route only; empty or 0 leaves AA density unchanged</string>
+
+    <string name="pref_suspend_eye_care_title">Pause eye-care during projection</string>
+    <string name="pref_suspend_eye_care_summary">MIUI/HyperOS eye-care tints the car image; disable it while projecting and restore on disconnect (the phone also loses eye-care temporarily)</string>
+    <string name="pref_force_app_fullscreen_title">Force apps to fill the car screen</string>
+    <string name="pref_force_app_fullscreen_summary">Portrait apps are letterboxed on the landscape car screen; ignore fixed orientation so they fill the display</string>
+    <string name="pref_fix_gboard_ime_title">Fix Gboard floating keyboard</string>
+    <string name="pref_fix_gboard_ime_summary">Change the floating mode Gboard reads during projection without writing Gboard settings. Usually unnecessary when the keyboard is on the phone display</string>
+
+    <string name="pref_voice_assist_shell_title">Voice assistant shell</string>
+    <string name="pref_voice_assist_shell_summary">Command run by the assistant icon; supports ${DisplayId}</string>
+    <string name="pref_screen_off_replace_lock_title">Power button turns screen off only</string>
+    <string name="pref_screen_off_replace_lock_summary">While projecting, the power button only turns off the screen and does not lock the device</string>
+
+    <string name="pref_create_before_title">Before creating the virtual display</string>
+    <string name="pref_create_before_summary">Shell commands to run before projection; one per line</string>
+    <string name="pref_destroy_after_title">After destroying the virtual display</string>
+    <string name="pref_destroy_after_summary">Shell commands to run after projection; one per line</string>
+
+    <string name="pref_gearhead_props_title">gearhead property overrides</string>
+    <string name="pref_gms_car_props_title">gms.car property overrides</string>
+    <string name="pref_props_summary">key=value; one per line</string>
+
+    <!-- AAP route -->
+    <string name="aap_notification_channel">AAP projection</string>
+    <string name="aap_notification_title">AAP connecting</string>
+    <string name="aap_notification_text">Establishing AAP with the car; keeping the foreground service running</string>
+
+    <string name="pref_category_aap_route">Projection route</string>
+    <string name="pref_category_aap">AAP route</string>
+    <string name="pref_category_aap_cert">AAP certificate</string>
+    <string name="pref_aap_video_codec_title">AAP video codec</string>
+    <string name="pref_aap_video_codec_summary">H.264 prefers Baseline + Level 3.1; other codecs fall back to H.264 if unsupported or not offered by the car</string>
+    <string name="pref_aap_max_resolution_title">AAP max resolution</string>
+    <string name="pref_aap_max_resolution_summary">Pick the largest car configuration within this limit; if none fits, use the smallest available</string>
+    <string name="pref_aap_video_width_title">Custom layout width</string>
+    <string name="pref_aap_video_width_summary">Virtual display/layout width; requires the custom height too. Empty follows the car content area. Encoding always follows the car codec enumeration; the image is scaled to the content area, with black margins</string>
+    <string name="pref_aap_video_height_title">Custom layout height</string>
+    <string name="pref_aap_video_height_summary">Virtual display/layout height; odd values are allowed. Encoding is chosen by the car codec enumeration (even sizes) and is independent of the layout size</string>
+    <string name="pref_aap_video_fps_title">AAP frame rate</string>
+    <string name="pref_aap_video_fps_summary">The car offers 30/60 only; 30 saves bandwidth/heat, 60 is smoother</string>
+    <string name="pref_aap_video_bitrate_title">AAP bitrate</string>
+    <string name="pref_aap_video_bitrate_summary">Auto estimates from resolution and frame rate; fixed values help diagnose corruption or stutter</string>
+    <string name="pref_aap_video_profile_title">H.264 encoding mode</string>
+    <string name="pref_aap_video_profile_summary">Compatibility uses Baseline + Level 3.1; quality uses High with automatic fallback</string>
+    <string name="pref_aap_iframe_title">I-frame interval</string>
+    <string name="pref_aap_iframe_summary">Shorter intervals recover faster after a stall; longer intervals save bandwidth</string>
+    <string name="pref_aap_density_title">Car density source</string>
+    <string name="pref_aap_density_summary">Some cars report different density and real_density values; switch if the UI looks too large or small</string>
+    <string name="pref_aap_adaptive_bitrate_title">Adaptive bitrate</string>
+    <string name="pref_aap_adaptive_bitrate_summary">Only with bitrate set to Auto: lower the bitrate based on car ack/congestion and restore when stable</string>
+    <string name="pref_aap_low_latency_title">Low-latency encoding</string>
+    <string name="pref_aap_low_latency_summary">Request low-latency/realtime mode; falls back to the normal configuration on unsupported devices</string>
+    <string name="pref_category_aap_audio">AAP audio</string>
+    <string name="pref_aap_audio_enabled_title">Media audio</string>
+    <string name="pref_aap_audio_enabled_summary">Mix phone media audio and send it over AAP; turning this off stops REMOTE_SUBMIX capture and PCM sending</string>
+    <string name="pref_aap_audio_packet_title">Audio packet size</string>
+    <string name="pref_aap_audio_packet_summary">Shorter packets lower latency with slightly more overhead; 40 ms is steadier on high-jitter links</string>
+    <string name="pref_aap_audio_gain_title">Software gain</string>
+    <string name="pref_aap_audio_gain_summary">Adjust the phone-side level independently of car volume; positive gain has clipping protection</string>
+    <string name="pref_aap_audio_focus_title">Wait for car audio focus</string>
+    <string name="pref_aap_audio_focus_summary">Wait for the car to grant audio focus before playing; turn off if a car never reports focus</string>
+    <string name="pref_aap_wireless_handshake_title">Wireless handshake order</string>
+    <string name="pref_aap_wireless_handshake_summary">Aftermarket wireless boxes may need Adapter if they stop after the Bluetooth WPP version exchange; factory units use Auto or Built-in</string>
+    <string name="pref_aap_root_wifi_approval_title">Auto-approve car Wi-Fi (root)</string>
+    <string name="pref_aap_root_wifi_approval_summary">Keep the network request approved with root during AAP and skip the system \"Connect to this device\" dialog; revoked when the service stops or the route changes. Does not modify car Wi-Fi settings</string>
+    <string name="pref_aap_probe_bonded_title">Probe paired head units</string>
+    <string name="pref_aap_probe_bonded_summary">When the car does not reconnect, AAP proactively connects to paired head units with known wireless AA; backs off 30 s to 5 min and pauses after 4 rounds until a new ACL or manual connect</string>
+    <string name="pref_aap_cert_manage_title">Certificate management</string>
+    <string name="pref_aap_cert_manage_summary">View the current identity; re-extract, import, download, or switch certificates</string>
+    <string name="aap_cert_title">AAP certificate management</string>
+    <string name="aap_cert_status_none">No certificate available</string>
+    <string name="aap_cert_untitled">Untitled identity</string>
+    <string name="aap_cert_err_aa_not_installed">Android Auto is not installed</string>
+    <string name="aap_cert_err_key_parse">Extraction succeeded but the private key could not be parsed</string>
+    <string name="aap_cert_err_download_key">Private key download failed or is not PEM</string>
+    <string name="aap_cert_err_download_cert">Certificate download failed or is not PEM</string>
+    <string name="aap_cert_err_private_pem">Private key format not supported (PKCS#8 PEM or DER required)</string>
+    <string name="aap_cert_err_no_x509">No parsable X.509 certificate in the stream</string>
+    <string name="aap_cert_err_cert_pem">Certificate format not supported (X.509 PEM or DER required)</string>
+    <string name="aap_cert_err_not_rsa_crt">Not an RSA CRT private key</string>
+    <string name="aap_cert_err_cert_not_rsa">Certificate is not RSA</string>
+    <string name="aap_cert_err_modulus">Private key and certificate modulus do not match</string>
+    <string name="aap_cert_source_none">None</string>
+    <string name="aap_cert_source_auto">CarService (auto after AA updates)</string>
+    <string name="aap_cert_source_manual">CarService (manual extract)</string>
+    <string name="aap_cert_source_imported">Imported manually</string>
+    <string name="aap_cert_source_downloaded">Downloaded</string>
+    <string name="aap_cert_source_self_signed">Self-signed</string>
+    <string name="aap_cert_has_key">Private key present</string>
+    <string name="aap_cert_no_key">No private key</string>
+    <string name="aap_cert_switch_failed">Switch failed</string>
+    <string name="aap_cert_err_read">Cannot read %1$s</string>
+    <string name="aap_cert_err_no_pem_key">No PEM private key found</string>
+    <string name="aap_cert_err_no_cert">No X.509 certificate found</string>
+    <string name="aap_cert_extract_done">Extracted from installed Android Auto</string>
+    <string name="aap_cert_extract_manual_done">Extracted from APK</string>
+    <string name="aap_cert_download_done">Downloaded</string>
+    <string name="aap_cert_import_done">Imported</string>
+    <string name="aap_cert_status_fmt">Source: %1$s\nSubject: %2$s\nValid until: %3$s\nKey: %4$d bit (%5$s)\nPublic key fingerprint: %6$s%7$s</string>
+    <string name="aap_cert_pinned">\nStatus: pinned (not re-extracted after AA updates)</string>
+    <string name="aap_cert_extract_installed">Re-extract from installed Android Auto</string>
+    <string name="aap_cert_extract_apk">Extract from APK…</string>
+    <string name="aap_cert_import_pem">Import PEM (certificate + private key)…</string>
+    <string name="aap_cert_download">Download from online repository…</string>
+    <string name="aap_cert_save_profile">Save current identity to keystore…</string>
+    <string name="aap_cert_profiles">Switch keystore identity…</string>
+    <string name="aap_cert_delete_profile">Delete keystore identity…</string>
+    <string name="aap_cert_unpin">Unpin (resume automatic re-extraction)</string>
+    <string name="aap_cert_export">Export PEM (share)</string>
+    <string name="aap_cert_delete">Delete current identity</string>
+    <string name="aap_cert_hint">Extracting from installed AA rescans its APKs; the next AAP connection also re-extracts after an AA update. Manually imported/downloaded identities are not updated automatically.</string>
+    <string name="aap_cert_profile_label">Identity name</string>
+    <string name="aap_cert_apply_profile">Apply</string>
+    <string name="aap_cert_delete_profile_confirm">Delete \"%1$s\"?</string>
+    <string name="aap_cert_delete_confirm">Delete the current identity? The next connection will regenerate it using the normal priority.</string>
+    <string name="aap_cert_vault_title">Keystore</string>
+    <string name="aap_cert_vault_empty">No saved identities</string>
+    <string name="aap_cert_apply">Apply</string>
+    <string name="aap_cert_profile_delete">Delete</string>
+    <string name="aap_cert_delete_again">Tap again to confirm</string>
+    <string name="aap_cert_deleted">Deleted</string>
+    <string name="aap_cert_no_identity">No identity to save</string>
+    <string name="aap_cert_working">Working…</string>
+    <string name="aap_cert_done">Done: %1$s</string>
+    <string name="aap_cert_failed">Failed: %1$s</string>
+    <string name="aap_cert_select_files_hint">Select APK files (base and splits can be multi-selected)</string>
+    <string name="aap_cert_pem_hint">Select certificate and private key files (multi-select allowed)</string>
+    <string name="aap_ok">OK</string>
+    <string name="aap_cancel">Cancel</string>
+    <string name="section_projection_route">Projection route</string>
+    <string name="route_legacy">Legacy · Android Auto</string>
+    <string name="route_aap">AAP direct</string>
+    <string name="route_legacy_hint">Requires Android Auto; Android Auto starts projection after connecting.</string>
+    <string name="route_aap_hint">Connect directly over AAP (USB/wireless) without Android Auto. AA wireless setup is blocked so it cannot take over the car.</string>
+    <string name="route_actual_fmt">Active: %1$s</string>
+    <string name="route_actual_legacy_idle">Legacy · Not projecting</string>
+    <string name="route_actual_legacy_active">Legacy · Projecting</string>
+    <string name="route_actual_aap_idle">AAP direct · Not connected</string>
+    <string name="route_actual_aap_connected">AAP direct · Connected</string>
+    <string name="route_switch_title">Switch projection route</string>
+    <string name="route_switch_message">Projection is active. Switching will disconnect the current session and hand the car to the new route. Continue?</string>
+    <string name="route_switch_confirm">Switch</string>
+    <string name="aap_auto_connect">Auto connect</string>
+    <string name="aap_connect">Connect AAP receiver</string>
+    <string name="aap_status_disconnected">AAP: Not connected</string>
+    <string name="aap_status_waiting">AAP: Waiting for car</string>
+    <string name="aap_status_connected">AAP: Connected (%1$s)</string>
+    <string name="route_switched_to_aap">Switched to AAP direct</string>
+    <string name="route_switched_to_legacy">Switched to legacy Android Auto</string>
+    <string name="aap_connect_requested">Connection requested; handshaking in the background…</string>
+    <string name="aap_stop_requested">AAP connection stopped</string>
+    <string name="pref_aap_route_title">Projection method</string>
+    <string name="pref_aap_enabled_title">AAP auto-connect</string>
+    <string name="pref_aap_enabled_summary">Automatically connect when a USB head unit is attached on the AAP route</string>
+    <string name="aap_start_usb">Start AAP (USB)</string>
+    <string name="aap_start_usb_summary">Connect the currently authorized Android Auto USB accessory</string>
+    <string name="aap_start_wireless">Start AAP (wireless)</string>
+    <string name="aap_start_wireless_summary">Discover a paired wireless head unit over Bluetooth and join its Wi-Fi; Bluetooth/nearby permissions are required the first time</string>
+    <string name="aap_permission_needed">Grant the requested permissions, then try again</string>
+    <string name="aap_start_local">Start local debug listener</string>
+    <string name="aap_start_local_summary">Debug builds only: listen on localabstract and TCP for DHU testing</string>
+    <string name="aap_stop">Stop AAP connection</string>
+</resources>

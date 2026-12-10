@@ -125,6 +125,7 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 ## 功能
 
 - 两条路线：原版 Android Auto 路线与不依赖 AA 的 AAP 直连路线，主界面随时切换。
+- App 界面支持中文 / English 切换（设置 → 通用 → 语言），只影响 UI，不影响协议与日志。
 - 任意应用投到车机屏幕，按车机实际分辨率铺满，无硬编码分辨率表。
 - AAP 支持 H.264 / H.265 / VP9 / AV1 与最大分辨率限制，默认 H.264 Baseline + Level 3.1。
 - AAP 证书自动跟随 AA 升级重抽，也可导入、下载、切换密钥库身份。
@@ -160,10 +161,19 @@ manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
 
 ## 测试环境
 
-当前版本 `0.24#18.1-e7`（versionCode `3035`）。AA 18.1 锚点、路线仲裁、
-AAP 排版/编码解耦（编码跟随车机 codec 枚举与 margin 内容区）、WSEM 触发 AAP、
-AAP MEDIA 音频、设备内审计与 root keeper 已在设备上运行/静态验证；真实车机无线
-AAP 的 Wi-Fi 弹窗抑制仍需复测。
+标准测试流程、路径约定和脚本命令见
+[docs/TEST_RUNBOOK.md](docs/TEST_RUNBOOK.md)；配套脚本为
+[`scripts/aad-test.sh`](scripts/aad-test.sh)。脚本不自动切路线、不自动打开车机服务器、
+不改 dpi/分辨率。
+
+部分项目依赖真实车机，DHU 台架无法完成（无线 ACL/WPP/热点、HFP、实际音频、
+证书链校验）。脚本用 `TEST_ENV=bench|real` 把环境写入日志头部；
+台架结果只能写“台架通过，实车未验证”。
+
+当前版本 `0.24#18.1-e8`（versionCode `3036`）。App 界面支持中文 / English 切换；
+AA 18.1 锚点、路线仲裁、AAP 排版/编码解耦（编码跟随车机 codec 枚举与 margin 内容区）、
+WSEM 触发 AAP、AAP MEDIA 音频、设备内审计与 root keeper 已在设备上运行/静态验证；
+真实车机无线 AAP 的 Wi-Fi 弹窗抑制仍需复测。
 以下为已验证的运行环境：
 
 | 项目 | 版本 |

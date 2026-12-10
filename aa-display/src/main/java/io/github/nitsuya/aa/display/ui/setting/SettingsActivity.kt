@@ -264,6 +264,12 @@ class SettingsActivity : BaseActivity<ActivitySettingsBinding>(ActivitySettingsB
 
         private val choiceSpecs = listOf(
             ChoiceSpec(
+                AADisplayConfig.AppLanguage.key,
+                R.array.app_language_keys,
+                R.array.app_language_values,
+                "zh",
+            ),
+            ChoiceSpec(
                 "DisplayImePolicy", R.array.ime_policy_keys, R.array.ime_policy_values, "1",
             ),
             ChoiceSpec(

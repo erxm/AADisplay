@@ -16,6 +16,7 @@ import com.google.android.gms.car.CarFirstPartyManager
 import com.topjohnwu.superuser.Shell
 import io.github.duzhaokun123.template.bases.BaseFragment
 import io.github.nitsuya.aa.display.CoreApi
+import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.databinding.FragmentAaMainBinding
 import io.github.nitsuya.aa.display.ui.aa.AaDisplayActivityKt
 import io.github.nitsuya.aa.display.util.AABroadcastConst
@@ -118,7 +119,7 @@ class AaMainFragment : BaseFragment<FragmentAaMainBinding>(FragmentAaMainBinding
                                 KeyEvent.KEYCODE_MEDIA_PLAY            /*126*/,
                                 KeyEvent.KEYCODE_MEDIA_PAUSE           /*127*/,
                                 KeyEvent.KEYCODE_MEDIA_RECORD          /*130*/-> CoreApi.pressKey(action)
-                                else -> CoreApi.toast("方控[$action]未设置")
+                                else -> CoreApi.toast(getString(R.string.steering_wheel_unset_fmt, action))
                             }
                         }
                         1 -> {
@@ -126,11 +127,11 @@ class AaMainFragment : BaseFragment<FragmentAaMainBinding>(FragmentAaMainBinding
                                 KeyEvent.KEYCODE_SEARCH              /* 84*/ -> startVoiceAssist()
                                 KeyEvent.KEYCODE_MEDIA_REWIND         /* 89*/ -> CoreApi.startLauncher()
                                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD   /* 90*/ -> CoreApi.moveSecondTaskToFront()
-                                else -> CoreApi.toast("方控长按[$action]未设置")
+                                else -> CoreApi.toast(getString(R.string.steering_wheel_long_unset_fmt, action))
                             }
                         }
                         2 -> {
-                            CoreApi.toast("方控双击[$action]未设置")
+                            CoreApi.toast(getString(R.string.steering_wheel_double_unset_fmt, action))
                         }
                     }
                 }

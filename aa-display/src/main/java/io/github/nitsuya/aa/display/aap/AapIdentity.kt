@@ -3,6 +3,8 @@ package io.github.nitsuya.aa.display.aap
 import android.content.Context
 import android.util.Base64
 import android.util.Log
+import io.github.nitsuya.aa.display.App
+import io.github.nitsuya.aa.display.R
 import io.github.nitsuya.aa.display.aap.cert.AaApkKeyExtractor
 import net.prototux.aare.aap.PhoneIdentity
 import net.prototux.aare.aap.cert.SelfSignedCertificate
@@ -123,11 +125,11 @@ object AapIdentity {
      */
     fun extractFromInstalledGearhead(context: Context): PhoneIdentity {
         val paths = gearheadApkPaths(context)
-            ?: throw IllegalStateException("未安装 Android Auto")
+            ?: throw IllegalStateException(App.getString(R.string.aap_cert_err_aa_not_installed))
         val version = gearheadVersionCode(context)
         val result = AaApkKeyExtractor.extractFromApkPaths(paths)
         val key = parsePrivateKeyPem(result.privateKeyPem)
-            ?: throw IllegalStateException("抽取成功但私钥无法解析")
+            ?: throw IllegalStateException(App.getString(R.string.aap_cert_err_key_parse))
         val dir = dir(context)
         persist(
             File(dir, AapConsts.CERT_FILE), File(dir, AapConsts.KEY_FILE),
@@ -179,10 +181,10 @@ object AapIdentity {
     fun downloadCarServiceIdentity(context: Context): PhoneIdentity {
         val keyPem = fetchRepoText("private-key.pem")
             ?.takeIf { it.contains("-----BEGIN") }
-            ?: throw java.io.IOException("私钥下载失败或内容不是 PEM")
+            ?: throw java.io.IOException(App.getString(R.string.aap_cert_err_download_key))
         val certPem = fetchRepoText("certificate.pem")
             ?.takeIf { it.contains("-----BEGIN") }
-            ?: throw java.io.IOException("证书下载失败或内容不是 PEM")
+            ?: throw java.io.IOException(App.getString(R.string.aap_cert_err_download_cert))
         val version = fetchRepoText("metadata.json")
             ?.let { runCatching { org.json.JSONObject(it).optString("version") }.getOrNull() }
             ?.takeIf { it.isNotBlank() }
@@ -214,7 +216,7 @@ object AapIdentity {
             } else keyContent
             java.security.KeyFactory.getInstance("RSA")
                 .generatePrivate(java.security.spec.PKCS8EncodedKeySpec(der))
-        }.getOrElse { throw IllegalArgumentException("私钥格式无法解析（需要 PKCS#8 PEM 或 DER）：$it") }
+        }.getOrElse { throw IllegalArgumentException(App.getString(R.string.aap_cert_err_private_pem) + ": $it") }
         val cert = runCatching {
             val factory = CertificateFactory.getInstance("X.509")
             if (certContent.decodeToString().contains("-----BEGIN")) {
@@ -227,13 +229,13 @@ object AapIdentity {
                 certs.firstOrNull { it.subjectX500Principal.name.contains("CarService") } ?: certs.firstOrNull()
             } else {
                 factory.generateCertificate(java.io.ByteArrayInputStream(certContent)) as X509Certificate
-            } ?: throw IllegalArgumentException("证书流里没有可解析的 X.509 证书")
-        }.getOrElse { throw IllegalArgumentException("证书格式无法解析（需要 X.509 PEM 或 DER）：$it") }
+            } ?: throw IllegalArgumentException(App.getString(R.string.aap_cert_err_no_x509))
+        }.getOrElse { throw IllegalArgumentException(App.getString(R.string.aap_cert_err_cert_pem) + ": $it") }
         val keyMod = (key as? java.security.interfaces.RSAPrivateCrtKey)?.modulus
-            ?: throw IllegalArgumentException("不是 RSA CRT 私钥")
+            ?: throw IllegalArgumentException(App.getString(R.string.aap_cert_err_not_rsa_crt))
         val certMod = (cert.publicKey as? java.security.interfaces.RSAPublicKey)?.modulus
-            ?: throw IllegalArgumentException("证书不是 RSA")
-        if (keyMod != certMod) throw IllegalArgumentException("私钥与证书模数不匹配")
+            ?: throw IllegalArgumentException(App.getString(R.string.aap_cert_err_cert_not_rsa))
+        if (keyMod != certMod) throw IllegalArgumentException(App.getString(R.string.aap_cert_err_modulus))
         return cert to key
     }
 
@@ -304,7 +306,7 @@ object AapIdentity {
         val cert = runCatching { readCert(certFile) }.getOrNull() ?: return null
         val source = runCatching { File(runtime, SOURCE_FILE).readText().trim() }.getOrDefault("")
         if (!keyFile.isFile || source.isBlank()) return null
-        val name = label.trim().ifBlank { "未命名身份" }
+        val name = label.trim().ifBlank { App.getString(R.string.aap_cert_untitled) }
         val slot = File(vaultDir(context), "p${System.currentTimeMillis()}")
         runCatching {
             slot.mkdirs()
@@ -343,7 +345,7 @@ object AapIdentity {
             val source = runCatching { File(slot, SOURCE_FILE).readText().trim() }.getOrDefault("")
             KeyProfile(
                 id = slot.name,
-                label = meta.split('\n').getOrNull(0)?.trim().orEmpty().ifBlank { "未命名身份" },
+                label = meta.split('\n').getOrNull(0)?.trim().orEmpty().ifBlank { App.getString(R.string.aap_cert_untitled) },
                 source = source,
                 modulusFingerprint = modulusFingerprint(cert),
                 notAfter = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(cert.notAfter),

@@ -9,6 +9,15 @@
         <item>com.ss.squarehome2</item>
     </string-array>
 
+    <string-array name="app_language_keys">
+        <item>中文</item>
+        <item>English</item>
+    </string-array>
+    <string-array name="app_language_values">
+        <item>zh</item>
+        <item>en</item>
+    </string-array>
+
     <!-- DisplayImePolicy，与 WindowManager.DISPLAY_IME_POLICY_* 对应 -->
     <string-array name="ime_policy_keys">
         <item>显示在手机主屏（推荐）</item>

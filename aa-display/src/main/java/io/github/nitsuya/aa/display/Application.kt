@@ -9,6 +9,7 @@ import com.topjohnwu.superuser.Shell
 import io.github.nitsuya.aa.display.aap.AapAutoStartReceiver
 import io.github.nitsuya.aa.display.aap.AapRootKeeper
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.AppLanguage
 import io.github.nitsuya.aa.display.util.RemoteConfigMirror
 import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
@@ -47,6 +48,10 @@ class Application: android.app.Application() {
         AapAutoStartReceiver.registerDynamic(this)
         // AAP + root 常驻：App 一启动就确保 root keeper 存在；它也负责重启后拉起服务。
         AapRootKeeper.sync(this)
+        // 语言初始化只影响 UI，放在连接链路之后并兜底：即使 AppCompat locale
+        // 在个别 ROM 上失败，也不能打断蓝牙自启 receiver / root keeper 的部署。
+        runCatching { AppLanguage.applyFromConfig(this) }
+            .onFailure { RouteAuditLog.log("app language init failed", it) }
         DynamicColors.applyToActivitiesIfAvailable(this)
     }
 

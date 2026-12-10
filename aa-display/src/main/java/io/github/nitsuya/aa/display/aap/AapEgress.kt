@@ -31,6 +31,7 @@ import aap_protobuf.service.media.sink.message.VideoConfigurationOuterClass.Vide
 import aap_protobuf.service.media.sink.message.VideoFrameRateTypeOuterClass.VideoFrameRateType
 import io.github.nitsuya.aa.display.CoreApi
 import io.github.nitsuya.aa.display.util.AADisplayConfig
+import io.github.nitsuya.aa.display.util.RouteAuditLog
 import io.github.nitsuya.aa.display.util.SharedPreferencesAccess
 import io.github.nitsuya.aa.display.xposed.IVirtualDisplayCreatedListener
 import net.prototux.aare.aap.AapLog
@@ -116,6 +117,21 @@ object AapEgress {
 
     @Volatile
     private var videoHeight = AapConsts.FALLBACK_HEIGHT
+
+    // ---- 视频首帧可观测性（只记录，不改变重连/重建逻辑） ----
+    @Volatile
+    private var videoFocusProjected = false
+
+    @Volatile
+    private var encoderStartedAtMs = 0L
+
+    @Volatile
+    private var codecConfigSentAtMs = 0L
+
+    @Volatile
+    private var firstEncodedFrameAtMs = 0L
+
+    private var firstFrameCheckStage = 0
 
     /** 本次视频管线的码率上限（自适应从该值往下调）。 */
     @Volatile
@@ -367,6 +383,64 @@ object AapEgress {
         mainHandler.removeCallbacks(watchdogTick)
         watchdogLastFrames = -1
         watchdogStallTicks = 0
+    }
+
+    /**
+     * 首帧/视频焦点可观测性：只在 10s、30s 各记录一次，不触发重建。
+     *
+     * 用来区分“编码器没出帧”和“编码器出了帧但车机没拿到/没给视频焦点”。
+     * 上一次首次连接黑屏时，App 侧 AapEgress 日志已轮转，只剩 route-audit；
+     * 这个检查会写进 route-audit，下次可直接判断。
+     */
+    private val firstFrameCheck = object : Runnable {
+        override fun run() {
+            val enc = encoder ?: return
+            if (session == null) return
+            firstFrameCheckStage++
+            val elapsed = if (encoderStartedAtMs > 0) {
+                SystemClock.elapsedRealtime() - encoderStartedAtMs
+            } else {
+                -1L
+            }
+            val frames = enc.framesEmitted()
+            val line = buildString {
+                append("video first-frame check #$firstFrameCheckStage: ")
+                append("elapsedMs=$elapsed frames=$frames focus=$videoFocusProjected ")
+                append("codecConfig=${codecConfigSentAtMs > 0} ")
+                append("firstEncoded=${firstEncodedFrameAtMs > 0}")
+                if (encoderStartedAtMs > 0 && firstEncodedFrameAtMs > 0) {
+                    append(" firstFrameAfterMs=${firstEncodedFrameAtMs - encoderStartedAtMs}")
+                }
+            }
+            Log.i(TAG, line)
+            RouteAuditLog.log(line)
+            when {
+                frames == 0L -> RouteAuditLog.log(
+                    "WARN video: encoder produced 0 frames at check #$firstFrameCheckStage"
+                )
+                !videoFocusProjected -> RouteAuditLog.log(
+                    "WARN video: $frames frames encoded but car video focus not projected " +
+                        "at check #$firstFrameCheckStage"
+                )
+                !firstEncodedFrameAtMs.let { it > 0 } -> RouteAuditLog.log(
+                    "WARN video: car focus projected but no encoded frame at check #$firstFrameCheckStage"
+                )
+            }
+            if (firstFrameCheckStage < 2 && session != null && encoder != null) {
+                mainHandler.postDelayed(this, 20_000L)
+            }
+        }
+    }
+
+    private fun startFirstFrameCheck() {
+        mainHandler.removeCallbacks(firstFrameCheck)
+        firstFrameCheckStage = 0
+        mainHandler.postDelayed(firstFrameCheck, 10_000L)
+    }
+
+    private fun stopFirstFrameCheck() {
+        mainHandler.removeCallbacks(firstFrameCheck)
+        firstFrameCheckStage = 0
     }
 
     private fun tryRecoverVideo(reason: String) {
@@ -763,6 +837,10 @@ object AapEgress {
                 "车机视频编码：$chosen（偏好=$pref，可用=${byCodec.keys.joinToString()}）" +
                     " 配置=${sink.videoConfigsList.map { describe(it) }}",
             )
+            RouteAuditLog.log(
+                "video channel selected: codec=$chosen pref=$pref avail=${byCodec.keys.joinToString()}" +
+                    " configs=${sink.videoConfigsList.map { describe(it) }}"
+            )
         }
         // 第一阶段只开车机的 MEDIA 音频 sink。导航 TTS 多数走 USAGE_MEDIA，
         // 会随 REMOTE_SUBMIX 混音一起过来；GUIDANCE/SYSTEM 独立通道后续再加。
@@ -851,6 +929,7 @@ object AapEgress {
 
         override fun onVideoStart(index: Int, config: VideoConfiguration) {
             Log.i(TAG, "车机选择视频配置 #$index: ${describe(config)}")
+            RouteAuditLog.log("video start #$index: ${describe(config)}")
             // 会话建立/重协商时也保留悬浮窗：倒计时内重连（窗口还活着）不再闪一下重建，
             // 镜像窗保持打开；窗口死了的话 attach 会新建，行为不变。
             startVideo(config, keepPhoneWindows = true)
@@ -858,9 +937,15 @@ object AapEgress {
 
         override fun onVideoFocus(projected: Boolean) {
             Log.i(TAG, "视频焦点：projected=$projected")
+            videoFocusProjected = projected
+            RouteAuditLog.log(
+                "video focus projected=$projected " +
+                    "frames=${encoder?.framesEmitted() ?: -1L}"
+            )
         }
 
         override fun onKeyFrameNeeded() {
+            RouteAuditLog.log("video key frame requested (frames=${encoder?.framesEmitted() ?: -1L})")
             encoder?.requestKeyFrame()
         }
     }
@@ -1047,6 +1132,15 @@ object AapEgress {
                 "profile=${if (qualityProfile()) "high" else "baseline"} iframe=${iframeSeconds()}s " +
                 "lowLatency=${lowLatencyEncode()} adaptive=$adaptiveEnabled",
         )
+        RouteAuditLog.log(
+            "video pipeline start: ui=${uiWidth}x$uiHeight content=${content.width}x${content.height}" +
+                "@(${content.left},${content.bottom}) encode=${width}x$height@$fps " +
+                "dpi=$dpi bitrate=$bitrate"
+        )
+        videoFocusProjected = false
+        codecConfigSentAtMs = 0L
+        firstEncodedFrameAtMs = 0L
+        encoderStartedAtMs = 0L
 
         val channel = videoChannel ?: return
         lastVideoConfig = config
@@ -1069,6 +1163,9 @@ object AapEgress {
             TAG,
             if (displayId == Display.INVALID_DISPLAY) "虚拟屏创建失败"
             else "虚拟屏就绪 displayId=$displayId create=$create"
+        )
+        RouteAuditLog.log(
+            "display ready: displayId=$displayId create=$create size=${width}x$height dpi=$dpi"
         )
         if (displayId == Display.INVALID_DISPLAY) return
         // 手机端悬浮窗/任务托管已交给 system_server（沿用原版 DisplayWindow）。
@@ -1131,8 +1228,19 @@ object AapEgress {
             qualityProfile = qualityProfile(),
             iframeSeconds = iframeSeconds(),
             lowLatency = lowLatencyEncode(),
-            onCodecConfig = { data -> channel.sendCodecConfig(data, 0, data.size) },
+            onCodecConfig = { data ->
+                if (codecConfigSentAtMs == 0L) {
+                    codecConfigSentAtMs = SystemClock.elapsedRealtime()
+                    RouteAuditLog.log("video codec config sent bytes=${data.size}")
+                }
+                channel.sendCodecConfig(data, 0, data.size)
+            },
             onFrame = { buf, offset, length, ptsUs, key ->
+                if (firstEncodedFrameAtMs == 0L) {
+                    firstEncodedFrameAtMs = SystemClock.elapsedRealtime()
+                    val after = if (encoderStartedAtMs > 0) firstEncodedFrameAtMs - encoderStartedAtMs else -1L
+                    RouteAuditLog.log("video first encoded frame bytes=$length key=$key afterMs=$after")
+                }
                 channel.sendFrame(buf, offset, length, ptsUs, key) { }
             },
         )
@@ -1145,6 +1253,11 @@ object AapEgress {
                 fallbackToH264("编码器启动失败")
                 return
             }
+        encoderStartedAtMs = SystemClock.elapsedRealtime()
+        RouteAuditLog.log(
+            "video encoder started: codec=$videoCodecType encode=${width}x$height@$fps bitrate=$bitrate"
+        )
+        startFirstFrameCheck()
         val gl = AapGlVideoConsumer(
             uiWidth, uiHeight, width, height,
             contentLeft, contentBottom, contentWidth, contentHeight,
@@ -1198,6 +1311,7 @@ object AapEgress {
     private fun stopStreamingVideo() {
         stopAdaptiveBitrate()
         stopStallWatchdog()
+        stopFirstFrameCheck()
         // 顺序很重要：先让虚拟屏摘掉输出面并释放，再停编码器。
         // 反过来会让虚拟屏攥着一个已被销毁 buffer 生产者的 surface，
         // SurfaceFlinger 合成线程会一直等帧，把整机拖死。

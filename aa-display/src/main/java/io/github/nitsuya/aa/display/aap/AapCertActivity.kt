@@ -64,7 +64,7 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
             }
             withBusy {
                 AapIdentity.extractFromInstalledGearhead(this)
-                "carservice（AA 升级后自动重抽）"
+                getString(R.string.aap_cert_extract_done)
             }
         }
         baseBinding.btnExtractApk.setOnClickListener {
@@ -76,7 +76,7 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
         baseBinding.btnDownload.setOnClickListener {
             withBusy {
                 AapIdentity.downloadCarServiceIdentity(this)
-                "downloaded"
+                getString(R.string.aap_cert_download_done)
             }
         }
         baseBinding.btnSaveProfile.setOnClickListener {
@@ -123,11 +123,11 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
         } else {
             getString(
                 R.string.aap_cert_status_fmt,
-                status.source,
+                certSourceLabel(status.source),
                 status.subject,
                 status.notAfter,
                 status.keyBits,
-                if (status.hasKey) "有私钥" else "无私钥",
+                getString(if (status.hasKey) R.string.aap_cert_has_key else R.string.aap_cert_no_key),
                 status.modulusFingerprint,
                 if (AapIdentity.isPinned(this)) getString(R.string.aap_cert_pinned) else "",
             )
@@ -152,7 +152,7 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
                 setPadding(0, padV, 0, padV)
             }
             val info = TextView(this).apply {
-                text = "${profile.label}\n${profile.source} · ${profile.modulusFingerprint}"
+                text = "${profile.label}\n${certSourceLabel(profile.source)} · ${profile.modulusFingerprint}"
                 textSize = 13f
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -166,7 +166,7 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
                     if (AapIdentity.applyProfile(this@AapCertActivity, profile.id)) {
                         toast(getString(R.string.aap_cert_done, profile.label))
                     } else {
-                        toast(getString(R.string.aap_cert_failed, "切换失败"))
+                        toast(getString(R.string.aap_cert_failed, getString(R.string.aap_cert_switch_failed)))
                     }
                     refreshStatus()
                 }
@@ -241,7 +241,7 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
             } finally {
                 files.forEach { runCatching { it.delete() } }
             }
-            "carservice-manual"
+            getString(R.string.aap_cert_extract_manual_done)
         }
     }
 
@@ -249,16 +249,16 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
         withBusy {
             val texts = uris.map { uri ->
                 contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-                    ?: throw IllegalArgumentException("无法读取 ${uri.lastPathSegment}")
+                    ?: throw IllegalArgumentException(getString(R.string.aap_cert_err_read, uri.lastPathSegment.orEmpty()))
             }
             val keyText = texts.firstOrNull { it.contains("PRIVATE KEY") }
                 ?: texts.firstOrNull()?.let(::extractPrivateKeyBlock)
-                ?: throw IllegalArgumentException("没有找到 PEM 私钥")
+                ?: throw IllegalArgumentException(getString(R.string.aap_cert_err_no_pem_key))
             val certText = texts.firstOrNull { it.contains("BEGIN CERTIFICATE") && it !== keyText }
                 ?: extractCertificateBlock(keyText)
-                ?: throw IllegalArgumentException("没有找到 X.509 证书")
+                ?: throw IllegalArgumentException(getString(R.string.aap_cert_err_no_cert))
             AapIdentity.importPem(this, keyText.toByteArray(), certText.toByteArray())
-            "imported"
+            getString(R.string.aap_cert_import_done)
         }
     }
 
@@ -275,8 +275,22 @@ class AapCertActivity : BaseActivity<ActivityAapCertBinding>(ActivityAapCertBind
         val file = File(dir, "$baseName-${System.nanoTime()}")
         contentResolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { input.copyTo(it) }
-        } ?: throw IllegalArgumentException("无法读取 ${uri.lastPathSegment}")
+        } ?: throw IllegalArgumentException(getString(R.string.aap_cert_err_read, uri.lastPathSegment.orEmpty()))
         return file
+    }
+
+    private fun certSourceLabel(source: String): String {
+        val key = source.substringBefore(':').trim()
+        val res = when (key) {
+            "carservice" -> R.string.aap_cert_source_auto
+            "carservice-manual" -> R.string.aap_cert_source_manual
+            "imported" -> R.string.aap_cert_source_imported
+            "downloaded" -> R.string.aap_cert_source_downloaded
+            "selfsigned" -> R.string.aap_cert_source_self_signed
+            "none" -> R.string.aap_cert_source_none
+            else -> null
+        }
+        return res?.let(::getString) ?: source.ifBlank { getString(R.string.aap_cert_source_none) }
     }
 
     private fun exportPem() {

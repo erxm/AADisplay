@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.24#18.1-e8 (2026-12-08)
+
+上一版 e7 / 3035。完整发布说明见
+[docs/releases/v0.24-18.1-e8.md](docs/releases/v0.24-18.1-e8.md)，
+逐项改动见 [docs/CHANGES_e7_to_e8.md](docs/CHANGES_e7_to_e8.md)。
+
+### Added
+- **中文 / English 界面**：新增 `values-en` 字符串与选项数组，设置 → 通用 → 语言
+  可在中文和 English 之间切换；语言只影响 App UI，不影响 hook、日志、AAP/AA 协议。
+- AAP 视频可观测性：把视频焦点、codec、编码器启动、首帧、关键帧、显示就绪写入
+  设备内 route-audit；连接后 10s / 30s 各检查一次首帧和焦点，不改变重连逻辑。
+
+### Changed
+- 版本号更新为 `0.24#18.1-e8` / `3036`。
+
+### 验证
+- debug 包构建通过；中文/英文资源名称完全对应。
+- 语言切换仍需装机/实车复测。
+
+### Docs / Tools
+- 新增 [docs/TEST_RUNBOOK.md](docs/TEST_RUNBOOK.md) 和
+  [`scripts/aad-test.sh`](scripts/aad-test.sh)：固定设备/DHU/APK 路径、等开机、
+  端口转发、DHU 启动、日志采集和状态检查；不自动切路线、不自动打开车机服务器。
+- 测试日志头部记录 `TEST_ENV=bench|real`、`real_device_required` 和台架限制；
+  DHU 无法覆盖的实车项目（无线、HFP、实际音频、证书链）不会再被记成实车通过。
+
 ## v0.24#18.1-e7 (2026-12-04)
 
 上一版 e6 / 3034（GitHub `origin/main`）。完整发布说明见
