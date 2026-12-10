@@ -156,7 +156,7 @@ class AapAutoStartReceiver : BroadcastReceiver() {
 
             val headUnit = when (action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                    if (!isKnownHeadUnit(context, device)) {
+                    if (!isKnownHeadUnit(context, device, source)) {
                         // 配对缓存里没有 AA 服务：主动查 SDP，结果会以 ACTION_UUID 回来。
                         querySdpOnce(device, source)
                         return
@@ -192,7 +192,7 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                         RouteAuditLog.log("receiver[$source] ignored: profile connecting but ACL down")
                         return
                     }
-                    if (!isKnownHeadUnit(context, device)) {
+                    if (!isKnownHeadUnit(context, device, source)) {
                         querySdpOnce(device, source)
                         return
                     }
@@ -209,9 +209,20 @@ class AapAutoStartReceiver : BroadcastReceiver() {
         }
 
         /** 已缓存 AA UUID，或之前成功连过（SDP 缓存可能被系统清掉）。 */
-        private fun isKnownHeadUnit(context: Context, device: BluetoothDevice): Boolean =
-            runCatching { WirelessConnector.isHeadUnit(device) }.getOrDefault(false) ||
-                device.address.equals(AapHeadUnitMemory.address(context), ignoreCase = true)
+        private fun isKnownHeadUnit(
+            context: Context,
+            device: BluetoothDevice,
+            source: String,
+        ): Boolean {
+            val byUuid = runCatching { WirelessConnector.isHeadUnit(device) }.getOrDefault(false)
+            val remembered = AapHeadUnitMemory.address(context)
+            val result = byUuid || device.address.equals(remembered, ignoreCase = true)
+            RouteAuditLog.log(
+                "receiver[$source] head unit check: aaUuid=$byUuid memory=$remembered " +
+                    "device=${device.address} result=$result"
+            )
+            return result
+        }
 
         /** 每个进程只对同一设备做一次 SDP，避免车机原生 HFP/A2DP 反复触发扫描。 */
         private fun querySdpOnce(device: BluetoothDevice, source: String) {

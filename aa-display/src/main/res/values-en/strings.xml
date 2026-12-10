@@ -7,7 +7,7 @@
     <!-- General -->
     <string name="pref_category_general">General</string>
     <string name="pref_app_language_title">Language</string>
-    <string name="pref_app_language_summary">Switch the app language (Chinese / English only)</string>
+    <string name="pref_app_language_summary">Follow the system by default; use Chinese if the system language is not Chinese or English</string>
     <string name="app_language_zh">中文</string>
     <string name="app_language_en">English</string>
 

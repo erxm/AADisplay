@@ -298,12 +298,26 @@ class AapEgressService : Service() {
             return
         }
         if (!wirelessConnecting.compareAndSet(false, true)) {
-            if (fromAaSetup && device != null) {
+            if (device != null) {
+                // 新的 ACL / WSEM 触发代表车机重新出现。旧尝试可能还挂在已经断开的
+                // ACL 上，不能只打一行 ignored 让新 ACL 白等；排队并在旧线程 finally
+                // 里立刻重试，同时中止旧 socket，避免继续占着车机。
                 pendingAaSetupDevice = device
                 handler.removeCallbacks(wirelessWaitRetry)
                 RouteAuditLog.log(
-                    "wireless AA setup trigger queued behind in-flight attempt: ${device.address}"
+                    "wireless trigger queued behind in-flight attempt: ${device.address} " +
+                        "fromAaSetup=$fromAaSetup; aborting in-flight"
                 )
+                runCatching { connector.abortInFlight() }
+                    .onFailure { RouteAuditLog.log("wireless abort in-flight failed", it) }
+                // 极小概率旧线程已经走到 finally 之后才设置 pending；补一次延迟检查，
+                // 确保新 ACL 不会被丢掉。重复启动由 wirelessConnecting CAS 拦掉。
+                handler.postDelayed({
+                    if (pendingAaSetupDevice === device && !wirelessConnecting.get()) {
+                        pendingAaSetupDevice = null
+                        connectWireless(connector, device, fromAaSetup = fromAaSetup)
+                    }
+                }, 200L)
             } else {
                 RouteAuditLog.log("wireless connect ignored: attempt already in flight")
             }

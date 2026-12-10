@@ -25,8 +25,8 @@ e8 的改动集中在三块：
   - `zh` / `en` 两种语言；
   - 使用 AppCompat per-app locale；
   - Android 13+ 走系统 `LocaleManager`，低版本由 AppCompat 持久化。
-- 配置键 `AppLanguage`（默认 `zh`），写入 `aadisplay_config.xml`。
-- 设置 → **通用** → **语言**，选项只有「中文 / English」。
+- 配置键 `AppLanguage`（默认 `system`，跟随系统；系统不是中文/英文时回落中文），写入 `aadisplay_config.xml`。
+- 设置 → **通用** → **语言**，选项为「跟随系统 / 中文 / English」。
 - `Application.onCreate()` 启动时应用已保存语言。
 
 ### 文案本地化

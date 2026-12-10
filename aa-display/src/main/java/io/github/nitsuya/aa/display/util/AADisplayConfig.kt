@@ -12,8 +12,8 @@ sealed class AADisplayConfig<T>(val key: String) {
 
     abstract fun get(config: SharedPreferences?): T
 
-    // App 界面语言：zh（默认）/ en。只影响 UI，不影响 hook、日志或车机协议。
-    object AppLanguage: StringConfig("AppLanguage", "zh")
+    // App 界面语言：system（默认，跟随系统）/ zh / en。只影响 UI，不影响 hook、日志或车机协议。
+    object AppLanguage: StringConfig("AppLanguage", "system")
     object LauncherPackage: StringConfig("LauncherPackage", null)
     object HomePackage: StringConfig("HomePackage", null)
     // 投屏建立后额外打开的应用（可选）。留空则只显示车机桌面/launcher。

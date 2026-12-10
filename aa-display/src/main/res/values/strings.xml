@@ -7,7 +7,7 @@
     <!-- 通用 -->
     <string name="pref_category_general">通用</string>
     <string name="pref_app_language_title">语言</string>
-    <string name="pref_app_language_summary">切换应用界面语言（仅中文 / English）</string>
+    <string name="pref_app_language_summary">默认跟随系统；系统语言不是中文或英文时显示中文</string>
     <string name="app_language_zh">中文</string>
     <string name="app_language_en">English</string>
 
