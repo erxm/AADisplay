@@ -275,7 +275,7 @@
     <string name="aap_ok">OK</string>
     <string name="aap_cancel">Cancel</string>
     <string name="section_projection_route">Projection route</string>
-    <string name="route_legacy">Legacy · Android Auto</string>
+    <string name="route_legacy">Legacy AA</string>
     <string name="route_aap">AAP direct</string>
     <string name="route_legacy_hint">Requires Android Auto; Android Auto starts projection after connecting.</string>
     <string name="route_aap_hint">Connect directly over AAP (USB/wireless) without Android Auto. AA wireless setup is blocked so it cannot take over the car.</string>

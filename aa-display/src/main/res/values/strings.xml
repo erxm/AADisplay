@@ -275,7 +275,7 @@
     <string name="aap_ok">确定</string>
     <string name="aap_cancel">取消</string>
     <string name="section_projection_route">投屏路线</string>
-    <string name="route_legacy">原版 · Android Auto</string>
+    <string name="route_legacy">原版 AA</string>
     <string name="route_aap">AAP 直连</string>
     <string name="route_legacy_hint">依赖已安装的 Android Auto；连接车机后由 Android Auto 拉起投屏。</string>
     <string name="route_aap_hint">不依赖 Android Auto，通过 AAP 协议直连车机（USB / 无线）。选择后会在无线握手阶段拦截 Android Auto，避免它抢占车机。</string>
