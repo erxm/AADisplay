@@ -1,21 +1,22 @@
 # AAP 路线：第三方代码来源与许可声明
 
-本仓库的「不依赖 Android Auto 的 AAP 投屏路线」（基线 `main@89d03f2`），
-主要参考并受益于 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) 的工作：AAP 直连的
-整体思路、连接顺序（蓝牙 ACL → WPP → 车机热点 → TCP AAP）以及无线连接实现，都来自该分支。
-本项目在此基础上按自身结构做了裁剪与最小整合。
+[中文](NOTICE-AAP.md) | [English](NOTICE-AAP.en.md)
+
+本文件说明 AADisplay 的「AAP 直连路线」使用了哪些第三方代码、对应哪个版本/提交、
+做了什么改动，以及哪些内容是运行时下载的数据而不是仓库代码。
+
+一句话版本：AAP 路线的整体思路和无线连接实现主要来自
+[lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay)；协议栈基于
+[prototux/AARE](https://github.com/prototux/AARE)；protobuf 定义来自
+[opencardev/aasdk](https://github.com/opencardev/aasdk)。三者均为 GPL-3.0 系许可。
+本仓库整体按根目录 [LICENSE](LICENSE)（GPL-3.0）分发。
 
 > **适用性说明**：大多数情况下，[lagXkjy 的分支](https://github.com/lagXkjy/AADisplay)
-> 功能更完整、适用性更广（含音频、HUD、无线自动发现等）。本分支面向的是
-> 「保持原版 Android Auto 路线不变、以最小改动接入 AAP」的场景；如果没有与原版路线共存的需求，
-> 建议优先使用 lagXkjy 的分支。
+> 功能更完整、适用性更广（含音频、HUD、无线自动发现等）。本分支面向
+> 「保持原版 Android Auto 路线不变、以最小改动接入 AAP」的场景；如果没有与原版路线共存
+> 的需求，建议优先使用 lagXkjy 的分支。
 
-除下文列出的来源外，其余代码均为本项目自有实现。整个仓库按根目录 [LICENSE](LICENSE)
-（GPL-3.0）分发。
-
----
-
-## 1. 主要参考来源：lagXkjy/AADisplay
+## 1. lagXkjy/AADisplay
 
 | 项 | 内容 |
 |---|---|
@@ -25,7 +26,7 @@
 | 本地路径 | `aa-display/src/main/java/io/github/nitsuya/aa/display/aap/wireless/` |
 | 关联 | 其无线 WPP/RFCOMM 流程基于 AARE 的 `wireless/*` |
 
-**本项目参考的设计**：
+**参考的设计**：
 
 - 在原有 gearhead 路线之外，单独提供 AAP 直连投屏；
 - 手机作为 AAP 客户端，先经蓝牙 RFCOMM 完成 WPP 握手，再加入车机热点、建立 TCP 会话；
@@ -41,8 +42,6 @@
 | `WirelessAutoStarter.kt` | 原样使用（蓝牙 ACL / SDP 发现车机） |
 
 > 该实现是「手机作为普通 Wi-Fi 客户端加入车机热点」，不涉及 Wi-Fi Direct/P2P 组网。
-
----
 
 ## 2. 协议栈：`vendor/aare-aap`
 
@@ -73,8 +72,6 @@
 `aa-display/build.gradle.kts` 依赖 `project(":aare-aap")`，打包时排除 `**/*.proto`
 源码（仅保留编译产物）。
 
----
-
 ## 3. 同项目参考实现（未逐行复制）
 
 AAP 建屏与接管流程（`ICoreManager.onCreateAapDisplay` / `onExternalDisplayAttached`、
@@ -85,9 +82,7 @@ AAP 建屏与接管流程（`ICoreManager.onCreateAapDisplay` / `onExternalDispl
 - 没有引入 `setPhoneWindowEnabled`、App 侧持窗或 HUD overlay 等会改变原版路线的逻辑；
 - 手机端悬浮窗继续复用本仓库已有的 `DisplayWindow`。
 
----
-
-## 3.1 AAP 媒体音频
+### AAP 媒体音频
 
 `aa-display/src/main/java/io/github/nitsuya/aa/display/xposed/audio/` 下的
 `SystemAudioCapture.kt`、`PcmRing.kt`、`AudioTapFormats.kt`，以及
@@ -109,9 +104,8 @@ drop-to-live 环 + 20 ms PCM 包），按本模块只做 MEDIA 的范围裁剪�
 该功能只是证书**数据**的下载入口（与 AARE 的 “Download certificate” 同源），没有复制其代码；
 证书材料的版权/分发条件归仓库作者与原始来源所有。不联网时可完全使用本机 AA 提取或本地导入。
 
----
-
 ## 5. 未使用的外部代码
 
 本分支没有使用 hudcast 或其他未声明许可来源的代码；iscle 仓库只作为上述可选的证书数据源，
-不包含任何代码。`aauto.aar`、DexKit、libxposed 等既有依赖的来源与许可见各自上游仓库，本次未改动。
+不包含任何代码。`aauto.aar`、DexKit、libxposed 等既有依赖的来源与许可见各自上游仓库，
+本次未改动。

@@ -1,180 +1,134 @@
 # AADisplay
 
+[中文](README.md) | [English](README.en.md)
+
 [![Fork](https://img.shields.io/badge/Fork-Nitsuya%2FAADisplay-blue?logo=github)](https://github.com/Nitsuya/AADisplay)
 ![Xposed Module](https://img.shields.io/badge/Xposed-Module-blue)
 ![Android SDK min 31](https://img.shields.io/badge/Android%20SDK-%3E%3D%2031-brightgreen?logo=android)
 ![Android SDK target 36](https://img.shields.io/badge/Android%20SDK-target%2036-brightgreen?logo=android)
 
-把手机上的一块虚拟屏投到车机上，车机整屏显示投屏内容，控制则留在手机端的悬浮小窗上。
-支持两条路线：**原版路线**（hook Android Auto / gearhead）与 **AAP 直连**（不依赖
-Android Auto，直接实现 AAP 协议）。
+AADisplay 把手机上的虚拟屏投到车机，车机整屏显示投屏内容，控制留在手机端的悬浮小窗上。
+它支持两条互斥的路线：**原版 Android Auto 路线**（hook Android Auto / gearhead）和
+**AAP 直连路线**（不依赖 Android Auto，直接实现 AAP 协议）。
 
-本仓库是 [Nitsuya/AADisplay](https://github.com/Nitsuya/AADisplay) 的 fork，
-面向 Android Auto 18.1 兼容性、TaskView 生命周期稳定性、投屏尺寸与悬浮窗尺寸的正确性。
+如果你只需要一个判断：
 
-## 投屏路线
+| 你的情况 | 建议 |
+|---|---|
+| 已安装 Android Auto，想保留原版 Coolwalk 体验 | 用**原版路线** |
+| 不想依赖 Android Auto，或需要把任意应用铺满车机 | 用**AAP 直连** |
+| 只想先用 DHU 台架验证 | 两条路线都支持；测试流程由维护者在本地保存，不随仓库发布 |
 
-主界面的「投屏路线」卡片可直接切换（设置页不再放路线项），并显示**实际生效状态**
-（原版投屏中 / AAP 已连接 / 未连接），而不只是配置值：
+## 能做什么
 
-- **原版路线（默认）**：hook `com.google.android.projection.gearhead`，需要安装 Android Auto。
-- **AAP 直连**：基于 [AARE](https://github.com/prototux/AARE) 的开源 AAP 协议栈，
-  不依赖 Android Auto / gearhead；支持 USB accessory、无线（蓝牙 + 车机热点）以及
-  debug 构建下的本地 TCP/localabstract 调试（配合 DHU）。
+- 把手机上的一块虚拟屏投到车机；车机分辨率、DPI 与内容区按实际协商结果适配，不写死分辨率表。
+- 手机端显示 MIUI 小窗形态的控制面板：可拖动、等比缩放、长按复位，卡片外触摸穿透。
+- 小窗内有多任务面板，点击图标可切换车机前台任务。
+- 竖屏应用在车机上强制全屏，不被 letterbox 压成居中窄条。
+- 投屏期间可隐藏车机自带 UI 控件、回收左侧导航轨，并按整块车机宽度重新申请画布。
+- 原版路线支持 Coolwalk：自动打开、媒体占位屏、左轨回收与软重连分辨率结算。
+- AAP 路线支持 USB、无线（蓝牙 + 车机热点）和 debug 构建下的本地 TCP 调试。
+- AAP 支持 H.264 / H.265 / VP9 / AV1、最大分辨率限制和 MEDIA 音频出口。
 
-**路线是独占的**：选择 AAP 后，模块会在 gearhead 的无线 setup 入口拒绝 Android Auto
-的 WPP/RFCOMM，原版建屏与 Coolwalk 自动打开也会实时检查路线；车机热点和蓝牙通道
-留给 AAP。切回原版后恢复原行为。车机蓝牙 ACL 连上时，按 `route=aap` + 「自动连接」+
-权限自动拉起 AAP 前台服务，重启后不需要先打开 App。正在投屏时切换路线会先确认，
-确认后先清理旧路线再启动新路线。
+## 两条投屏路线
+
+主界面的「投屏路线」卡片可直接切换，并显示**实际生效状态**（原版投屏中 / AAP 已连接 /
+未连接），不只是配置值。
+
+| 项目 | 原版 Android Auto | AAP 直连 |
+|---|---|---|
+| 依赖 | 已安装 Android Auto（gearhead） | 不依赖 Android Auto |
+| 连接方式 | AA 自己的无线 / USB 流程 | 蓝牙 ACL → WPP → 车机热点 → TCP；或 USB / 本地调试 |
+| 建屏 | gearhead + system_server 钩子 | Root 后端由 system_server 创建虚拟屏，App 只提供 GL surface |
+| 适合 | 想保留 Coolwalk、原版车机 UI 行为 | 不想安装 AA，或需要更直接的整屏投屏 |
+
+**路线是独占的**：选择 AAP 后，模块会在 gearhead 的无线 setup 入口拒绝 Android Auto 的
+WPP/RFCOMM，车机热点和蓝牙通道留给 AAP；切回原版后恢复原行为。正在投屏时切换路线会先
+确认，确认后先清理旧路线再启动新路线。
 
 该隔离依赖 AA 18.1 的 DexKit 锚点（`Starting manager of type: %s`）。AA 大版本升级后
-若日志出现 `AaWirelessSetupVetoHook ... not found` / `hook failed`，说明锚点失效，
-需要重新适配；USB 场景的原版 accessory 抢占暂未硬隔离。
-
-AAP 路线的思路与无线实现主要来自 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay)：
-蓝牙 ACL → WPP → 加入车机热点 → TCP AAP。**大多数情况下 lagXkjy 的分支功能更完整、
-适用性更广**；本仓库只做了与「原版路线共存」所需的最小裁剪。
-
-在 AAP 路线下，虚拟屏由 system_server 创建（保留 `ALWAYS_UNLOCKED` 等特权 flags），
-模块 App 只提供 GL 消费者的 surface；system_server 同时负责任务托管、输入注入、镜像
-与手机端悬浮窗。原版路线的建屏 / 销毁路径保持不变。
-
-### 设备内审计
-
-车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。关键步骤写到设备内，
-并可在 App 内直接查看：
-
-- 设置 →「诊断日志」→ **记录路线日志**（默认关，排查时打开）
-- 设置 →「诊断日志」→ **查看日志**（刷新 / 复制 / 清空）
-
-文件：
-
-- App：`/sdcard/Android/data/io.github.nitsuya.aa.display/files/route-audit.log`
-  （蓝牙 receiver 投递来源、UUID、服务启动结果、RFCOMM/WPP/热点每一步；
-  gearhead 钩子事件也会通过广播同步进这份文件）
-- gearhead 钩子原始文件：
-  `/sdcard/Android/data/com.google.android.projection.gearhead/files/aadisplay-route-audit-<process>.log`
-  （WSEM anchor、veto、停止旧会话）
-
-下车后 USB 连上直接 `adb pull` 即可，不需要远程 adb 一直在线。
-
-### Root 常驻守护
-
-HyperOS 会拦后台广播冷启动 App（`Unable to launch app ... for broadcast`），
-manifest 蓝牙接收器在 App 已死/被冻结时不可靠。可在
-设置 →「诊断日志」→ **Root 常驻守护**（默认开）用 root 部署 keeper：
-
-- 脚本：`/data/adb/aadisplay/aap-keeper.sh`
-- 开机脚本：`/data/adb/service.d/aadisplay-aap-keeper.sh`（Magisk / KernelSU）
-- keeper 每 30 秒检查 `AapEgressService`，不在就用 root
-  `am start-foreground-service` 拉起；读取 route / AapEnabled / keepalive，
-  切回原版或关闭开关后退出。
-- 重启后 keeper 会等 `/data/data` 解锁可读，再拉起服务。
-- keeper 回收按 `ps -A -o PID,ARGS` 的精确 argv（`sh <keeper 路径>`）匹配并排除
-  root shell 自身；PID 文件用于新 keeper 的所有权判断（旧 keeper 看到 pid 被替换
-  就退出）。不依赖 `/proc/<pid>/cmdline` 的 NUL/`tr` 解析。
-- App 卸载后 keeper 检测到包名消失会自行删除 `/data/adb` 下的 keeper/开机脚本/PID；
-  开机脚本发现 keeper 缺失也会自删。
-- 只写 `/data/adb`，不碰系统分区。`AapEgressService` 本身仍是 App uid
-  （Android Service 不能以 uid 0 运行），root 身份的是这个独立 keeper。
-- 「自动连接」只管蓝牙 ACL 自动拉起；主界面的「连接」和 USB 插拔仍可手动发起本次
-  会话（`EXTRA_MANUAL`），不会被关掉的开关拦住。
-
-### AAP 画面与证书
-
-高级设置 →「投屏显示」中与原版参数放在一起：
-
-- **AAP 视频编码**：默认 H.264 Baseline，优先 Level 3.1；可选自动 / H.265 / VP9 / AV1。
-  车机未宣告所选编码或本机无对应编码器时回退 H.264；非 H.264 编码器启动失败会断开
-  一次并以 H.264 重连。
-- **AAP 最大分辨率**：在车机提供的配置里挑选不超过该值的最大分辨率（auto / 800x480 /
-  1280x720 / 1920x1080）。
-- **虚拟屏 DPI（通用）**：大于 50 时同时覆盖 AAP 路线的车机密度；0 / 留空时原版跟随
-  手机、AAP 跟随车机。**Android Auto DPI（原版）** 仍只作用于原版路线。
-
-证书沿用 AA 的 CarService 身份：默认从本机已安装的 Android Auto APK（base + split）
-离线提取，并按 gearhead `versionCode` 打标签；**AA 升级后下一次 AAP 会话会自动重抽**，
-抽取失败时保留旧证书而不是改用自签。也可在「AAP 证书」页从 APK / PEM 导入、从
-[iscle/android-auto-certificates](https://github.com/iscle/android-auto-certificates)
-下载、保存/切换密钥库身份或导出。
-
-未安装 Android Auto 的手机也能走 AAP 路线（使用自签证书）；但校验证书链的车机会拒签，
-此时需要导入或下载可用的 CarService 证书。
-
-### AAP 音频
-
-当前只支持车机的 **MEDIA** sink：
-
-- system_server 用 `REMOTE_SUBMIX` 采集手机播放混音，App 通过 AIDL 拉取；
-- 48 kHz stereo s16 PCM，按 20 ms 一包发送；车机侧音频焦点丢失时暂停；
-- **不包含** GUIDANCE / SYSTEM 独立通道、麦克风上行、手机扬声器静音或 AAC 编码。
-
-### 第三方代码与许可
-
-本分支引用的全部第三方代码、版本提交与改动清单见 **[NOTICE-AAP.md](NOTICE-AAP.md)**，主要包括：
-
-- [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay) @ `1886f69`：AAP 直连思路、无线连接实现
-  与 AAP/CarPlay 音频出口的主要来源，本项目受其启发并按自身结构裁剪；
-- [prototux/AARE](https://github.com/prototux/AARE)（`aap` 模块，GPL-3.0-or-later，
-  pinned `v1.6.0`，vendored 于 [`vendor/aare-aap`](vendor/aare-aap)）；
-- [opencardev/aasdk](https://github.com/opencardev/aasdk)（AAP protobuf 定义，GPL-3.0-or-later）。
-
-本仓库整体按根目录 [LICENSE](LICENSE)（GPL-3.0）分发。
-
-## 功能
-
-- 两条路线：原版 Android Auto 路线与不依赖 AA 的 AAP 直连路线，主界面随时切换。
-- App 界面支持中文 / English 切换（设置 → 通用 → 语言），默认跟随系统，非中英文系统回落中文；只影响 UI，不影响协议与日志。
-- 任意应用投到车机屏幕，按车机实际分辨率铺满，无硬编码分辨率表。
-- AAP 支持 H.264 / H.265 / VP9 / AV1 与最大分辨率限制，默认 H.264 Baseline + Level 3.1。
-- AAP 证书自动跟随 AA 升级重抽，也可导入、下载、切换密钥库身份。
-- AAP 媒体音频（MEDIA）：system_server 采集手机播放混音，按 48 kHz stereo PCM 发给车机；
-  GUIDANCE / 麦克风 / 手机静音暂未实现。
-- 手机端 MIUI 小窗形态的控制面板：可拖动、可等比缩放、长按复位，卡片外触摸穿透。
-- 小窗内多任务面板，点击图标切换车机前台任务。
-- 隐藏车机自带 UI 控件，回收左侧导航轨后按整块车机宽度重新申请投屏画布。
-- 竖屏应用在车机上强制全屏，不被 letterbox 压成居中窄条。
-- 投屏期间抑制护眼模式、修正 Gboard 悬浮键盘、可选禁用 Waze / Google 地图的车机投屏。
+若日志出现 `AaWirelessSetupVetoHook ... not found` / `hook failed`，说明锚点失效，需要重新适配；
+USB 场景的原版 accessory 抢占暂未硬隔离。
 
 ## 运行要求
 
-- Android 12 及以上（SDK 31+）
-- Root + LSPosed（或兼容的 Xposed 框架）
-- 原版路线：需要安装 Android Auto（`com.google.android.projection.gearhead`）
-- AAP 路线：不需要安装 Android Auto；校验证书链的车机需要可用的 CarService 证书
+- Android 12 及以上（SDK 31+）。
+- Root + LSPosed（或兼容的 Xposed 框架）。
+- 原版路线：安装 Android Auto（`com.google.android.projection.gearhead`）。
+- AAP 路线：不需要安装 Android Auto；校验证书链的车机需要可用的 CarService 证书。
 
-## 安装与配置
+## 安装与首次使用
 
 1. 从 [Releases](https://github.com/erxm/AADisplay/releases) 下载 APK 并安装。
 2. 在 LSPosed 中为以下作用域启用模块（**模块自身不要勾选为作用域**）：
    - Android Auto（仅原版路线需要）
    - 系统框架（System Framework）
 3. 重启设备。模块 hook 了 `system_server`，**每次更新模块后都必须重启才能生效**。
-4. 打开 AADisplay：
-   - 主界面「投屏路线」选择原版 / AAP，AAP 路线下可查看状态、连接/停止
-   - 自动打开（Auto Open）、默认启动应用、延迟销毁时间
-   - 高级设置 →「投屏显示」：虚拟屏 DPI（两条路线通用）、Android Auto DPI（原版）、
-     AAP 视频编码、AAP 最大分辨率
-   - 高级设置 →「AAP 证书」：查看、重抽、导入、下载、密钥库管理
-   - 连接 AA 时禁用 Waze / Google 地图，隐藏车机 UI 控件，强制全屏、护眼与 Gboard 修正
+4. 打开 AADisplay，按需要完成：
+   - 主界面「投屏路线」选择原版 / AAP；
+   - 「自动打开」、默认启动应用、延迟销毁时间；
+   - 高级设置 →「投屏显示」：虚拟屏 DPI（两条路线通用）、Android Auto DPI（仅原版）、
+     AAP 视频编码、AAP 最大分辨率；
+   - 高级设置 →「AAP 证书」：查看、重抽、导入、下载、密钥库管理。
+5. 原版路线连接 AA；AAP 路线可在主界面点「连接」，或依赖车机 ACL 自动拉起。
+   首次使用 AAP 无线连接时，可能需要确认一次系统的“连接到此设备”弹窗。
+
+## 功能细节
+
+### 原版路线
+
+- 任意应用投到车机屏幕，按车机实际分辨率铺满。
+- 隐藏车机自带 UI 控件，回收左侧导航轨，按整块车机宽度重新申请投屏画布。
+- 竖屏应用强制全屏；投屏期间抑制护眼模式、修正 Gboard 悬浮键盘。
+- 可选禁用 Waze / Google 地图的车机投屏。
+- 自动打开、默认启动应用、延迟销毁时间。
+
+### AAP 直连
+
+- 手机作为 AAP 客户端，支持 USB accessory、无线和 debug 本地 TCP。
+- 视频编码默认 H.264 Baseline，优先 Level 3.1；可选自动 / H.265 / VP9 / AV1。
+  车机未宣告所选编码或本机无对应编码器时回退 H.264。
+- 最大分辨率可限制在 auto / 800x480 / 1280x720 / 1920x1080。
+- 证书默认从本机已安装的 Android Auto APK 离线提取，并按 gearhead `versionCode` 打标签；
+  AA 升级后下一次 AAP 会话会自动重抽，抽取失败时保留旧证书。
+- MEDIA 音频：system_server 用 `REMOTE_SUBMIX` 采集手机播放混音，按 48 kHz stereo PCM
+  发给车机；GUIDANCE / 麦克风 / 手机扬声器静音暂未实现。
+- 车机蓝牙 ACL 连上时，按 `route=aap` + 「自动连接」+ 权限自动拉起 AAP 前台服务，
+  重启后不需要先打开 App。
+- Root 常驻守护：每 30 秒检查 `AapEgressService`，不在就用 root 拉起；只写 `/data/adb`，
+  不碰系统分区。
+
+### 设备内诊断
+
+车机连接时远程 adb 可能被车机 Wi-Fi 挤掉，logcat 也会轮转。关键步骤会写到设备内，
+可在 App 内直接查看：
+
+- 设置 →「诊断日志」→ **记录路线日志**（默认关，排查时打开）
+- 设置 →「诊断日志」→ **查看日志**（刷新 / 复制 / 清空）
+
+文件位置：
+
+- App：`/sdcard/Android/data/io.github.nitsuya.aa.display/files/route-audit.log`
+- gearhead hook：
+  `/sdcard/Android/data/com.google.android.projection.gearhead/files/aadisplay-route-audit-<process>.log`
+
+下车后 USB 连上直接 `adb pull` 即可，不需要远程 adb 一直在线。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [CHANGELOG](CHANGELOG.md) / [English](CHANGELOG.en.md) | 版本变化与当前状态 |
+| [NOTICE-AAP](NOTICE-AAP.md) / [English](NOTICE-AAP.en.md) | AAP 路线的第三方代码来源与许可 |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) / [English](docs/ARCHITECTURE.en.md) | Coolwalk 左轨回收与重连分辨率（架构说明） |
+| [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md) / [English](docs/DEVELOPMENT_LOG.en.md) | 内部开发记录（非发布说明） |
+| [docs/releases](docs/releases) | 历史版本的发布说明 |
+
+> 历史发布说明保留中文原文，作为当时的记录，不随主文档翻译；当前版本状态以 CHANGELOG 为准。
 
 ## 测试环境
 
-标准测试流程、路径约定和脚本命令见
-[docs/TEST_RUNBOOK.md](docs/TEST_RUNBOOK.md)；配套脚本为
-[`scripts/aad-test.sh`](scripts/aad-test.sh)。脚本不自动切路线、不自动打开车机服务器、
-不改 dpi/分辨率。
-
-部分项目依赖真实车机，DHU 台架无法完成（无线 ACL/WPP/热点、HFP、实际音频、
-证书链校验）。脚本用 `TEST_ENV=bench|real` 把环境写入日志头部；
-台架结果只能写“台架通过，实车未验证”。
-
-当前版本 `0.24#18.1-e8`（versionCode `3036`）。App 界面支持中文 / English 切换；
-AA 18.1 锚点、路线仲裁、AAP 排版/编码解耦（编码跟随车机 codec 枚举与 margin 内容区）、
-WSEM 触发 AAP、AAP MEDIA 音频、设备内审计与 root keeper 已在设备上运行/静态验证；
-真实车机无线 AAP 的 Wi-Fi 弹窗抑制仍需复测。
-以下为已验证的运行环境：
+当前版本 `0.24#18.1-e8`（versionCode `3036`）。
 
 | 项目 | 版本 |
 |---|---|
@@ -183,8 +137,11 @@ WSEM 触发 AAP、AAP MEDIA 音频、设备内审计与 root keeper 已在设备
 | Xposed 框架 | LSPosed 2.2.0 |
 | 车机端 | DHU（Desktop Head Unit，800x480 / 170dpi） |
 
-本版面向 Android Auto 18.1；其他 AA 版本、机型与真实车机未做验证。
-逐项验证记录见 [CHANGELOG.md](CHANGELOG.md)，各版本更新说明见 [docs/releases/](docs/releases)。
+部分项目依赖真实车机，DHU 台架无法完成（无线 ACL/WPP/热点、HFP、实际音频、证书链校验）。
+测试流程和台架限制由维护者在本地保存，不随仓库发布；台架结果只能写“台架通过，实车未验证”。
+
+本版面向 Android Auto 18.1；其他 AA 版本、机型与真实车机未做完整验证。
+逐项验证记录见 [CHANGELOG](CHANGELOG.md)，各版本更新说明见 [docs/releases](docs/releases)。
 
 ## 已知的系统限制
 
@@ -199,13 +156,15 @@ WSEM 触发 AAP、AAP MEDIA 音频、设备内审计与 root keeper 已在设备
 
 AAP 路线另外还有：
 
-- 目前只在 DHU（TCP / localabstract）上实测，真实车机的 USB / 无线尚未验证；
+- 目前只在 DHU（TCP / localabstract）上实测，真实车机的 USB / 无线尚未完整验证；
   无线要求车机走标准 AA 无线流程（手机加入车机热点，不是 Wi-Fi Direct/P2P），
   首次连接可能弹出 Android 的“连接到此设备”确认框。
 - 使用的 DHU 请用原版 `desktop-head-unit.exe` + `800x480 / 170dpi`。`800x533` 补丁版
   窗口比视频多 53px，底部会出现绿条，这是 DHU 自身渲染问题，不是投屏画面。
 - 部分 ROM 上 `ListPreference` / `AlertDialog` 的列表项与对话框按钮收不到点击；
   本版本已把编码 / 分辨率 / 键盘位置改为独立选项页，证书页改为页内控件。
+- 热装 APK 后，system_server / gearhead 仍在使用旧代码或旧资源；涉及 hook 的改动
+  必须重启手机，仅重开 App 不够。
 
 ## 编译
 
@@ -213,6 +172,15 @@ AAP 路线另外还有：
 ./gradlew :aa-display:assembleDebug
 ./gradlew :aa-display:assembleRelease
 ```
+
+## 第三方与许可
+
+AAP 路线参考了 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay)、
+[prototux/AARE](https://github.com/prototux/AARE) 和
+[opencardev/aasdk](https://github.com/opencardev/aasdk)。
+完整来源、版本、提交和许可声明见 [NOTICE-AAP](NOTICE-AAP.md)。
+
+本仓库整体按根目录 [LICENSE](LICENSE)（GPL-3.0）分发。
 
 ## 致谢
 
@@ -222,9 +190,5 @@ AAP 路线另外还有：
   [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay/tree/AADisplay-Split-Lite)
   的 `AADisplay-Split-Lite` 分支，作者 **qiang**，按路径 cherry-pick 引入，
   每个提交保留原作者、原提交时间与原始 SHA；架构说明见
-  [docs/COOLWALK_FACETBAR.md](docs/COOLWALK_FACETBAR.md)。
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
   其中车机侧触控接管刻意未引入 —— 本 fork 的控制方案是手机端悬浮小窗。
-
-## 许可证
-
-继承上游，见 [LICENSE](LICENSE)。
