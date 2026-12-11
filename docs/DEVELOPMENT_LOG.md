@@ -1,6 +1,6 @@
 # 开发日志（内部）
 
-[中文](DEVELOPMENT_LOG.md) | [English](DEVELOPMENT_LOG.en.md)
+[中文](DEVELOPMENT_LOG.md) | [English](en/DEVELOPMENT_LOG.md)
 
 > 这是**内部工程记录**，不是发布说明。它保留了已合并的
 > `CHANGELOG-2026-11-15.md`、`CHANGELOG-dev.md` 和 `CHANGES_e7_to_e8.md` 的主要内容，

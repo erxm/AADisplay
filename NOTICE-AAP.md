@@ -1,6 +1,6 @@
 # AAP 路线：第三方代码来源与许可声明
 
-[中文](NOTICE-AAP.md) | [English](NOTICE-AAP.en.md)
+[中文](NOTICE-AAP.md) | [English](docs/en/NOTICE-AAP.md)
 
 本文件说明 AADisplay 的「AAP 直连路线」使用了哪些第三方代码、对应哪个版本/提交、
 做了什么改动，以及哪些内容是运行时下载的数据而不是仓库代码。

@@ -1,6 +1,6 @@
 # Changelog
 
-[中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
+[中文](CHANGELOG.md) | [English](docs/en/CHANGELOG.md)
 
 本文件记录**版本级变化**。逐版本发布说明在 [docs/releases](docs/releases)；
 内部开发过程、未发布构建和调试细节在 [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md)。

@@ -1,11 +1,11 @@
 # Development log (internal)
 
-[中文](DEVELOPMENT_LOG.md) | [English](DEVELOPMENT_LOG.en.md)
+[中文](../DEVELOPMENT_LOG.md) | [English](DEVELOPMENT_LOG.md)
 
 > This is an **internal engineering log**, not release notes. It preserves the main content of the
 > former `CHANGELOG-2026-11-15.md`, `CHANGELOG-dev.md` and `CHANGES_e7_to_e8.md` so the reasoning
-> behind changes can be traced. For version-level facts, see [CHANGELOG](../CHANGELOG.en.md) and
-> [docs/releases](releases); internal build numbers here may have no corresponding tag or GitHub
+> behind changes can be traced. For version-level facts, see [CHANGELOG](CHANGELOG.md) and
+> [docs/releases](../releases); internal build numbers here may have no corresponding tag or GitHub
 > Release.
 
 ## 2026-11-15 — Stability review and the head-unit server entry
@@ -95,7 +95,7 @@ Android Auto's head-unit server is `DeveloperHeadUnitNetworkService` (`exported=
 ## 2026-11-27 — Route arbitration and AAP hardening (e5–e19)
 
 An internal iteration: e5 (3019) through e19 (3033) were not tagged or released separately; formal
-releases start at e6 (3034). See [CHANGELOG](../CHANGELOG.en.md) for version-level changes.
+releases start at e6 (3034). See [CHANGELOG](CHANGELOG.md) for version-level changes.
 
 ### Route arbitration
 
@@ -184,7 +184,7 @@ releases start at e6 (3034). See [CHANGELOG](../CHANGELOG.en.md) for version-lev
 ## 2026-12-08 — e7 → e8
 
 Version-level changes, verification status and follow-up fixes for e8 have been merged into
-[CHANGELOG](../CHANGELOG.en.md) and the [release note](releases/v0.24-18.1-e8.md); they are not
+[CHANGELOG](CHANGELOG.md) and the [release note](../releases/v0.24-18.1-e8.md); they are not
 repeated here. Key points:
 
 - Chinese/English UI and the follow-system default;
@@ -193,7 +193,7 @@ repeated here. Key points:
 
 ## Maintenance conventions
 
-- Version-level changes go into [CHANGELOG](../CHANGELOG.en.md); this file records only “why” and
+- Version-level changes go into [CHANGELOG](CHANGELOG.md); this file records only “why” and
   internal builds.
 - Published release notes are not rewritten unless a factual error is found.
 - Internal build numbers, device serials and personal paths do not belong in public docs.

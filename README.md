@@ -1,6 +1,6 @@
 # AADisplay
 
-[中文](README.md) | [English](README.en.md)
+[中文](README.md) | [English](docs/en/README.md)
 
 [![Fork](https://img.shields.io/badge/Fork-Nitsuya%2FAADisplay-blue?logo=github)](https://github.com/Nitsuya/AADisplay)
 ![Xposed Module](https://img.shields.io/badge/Xposed-Module-blue)
@@ -120,10 +120,10 @@ USB 场景的原版 accessory 抢占暂未硬隔离。
 
 | 文档 | 内容 |
 |---|---|
-| [CHANGELOG](CHANGELOG.md) / [English](CHANGELOG.en.md) | 版本变化与当前状态 |
-| [NOTICE-AAP](NOTICE-AAP.md) / [English](NOTICE-AAP.en.md) | AAP 路线的第三方代码来源与许可 |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) / [English](docs/ARCHITECTURE.en.md) | Coolwalk 左轨回收与重连分辨率（架构说明） |
-| [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md) / [English](docs/DEVELOPMENT_LOG.en.md) | 内部开发记录（非发布说明） |
+| [CHANGELOG](CHANGELOG.md) / [English](docs/en/CHANGELOG.md) | 版本变化与当前状态 |
+| [NOTICE-AAP](NOTICE-AAP.md) / [English](docs/en/NOTICE-AAP.md) | AAP 路线的第三方代码来源与许可 |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) / [English](docs/en/ARCHITECTURE.md) | Coolwalk 左轨回收与重连分辨率（架构说明） |
+| [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md) / [English](docs/en/DEVELOPMENT_LOG.md) | 内部开发记录（非发布说明） |
 | [docs/releases](docs/releases) | 历史版本的发布说明 |
 
 > 历史发布说明保留中文原文，作为当时的记录，不随主文档翻译；当前版本状态以 CHANGELOG 为准。

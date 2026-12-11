@@ -1,6 +1,6 @@
 # AADisplay
 
-[中文](README.md) | [English](README.en.md)
+[中文](../../README.md) | [English](README.md)
 
 [![Fork](https://img.shields.io/badge/Fork-Nitsuya%2FAADisplay-blue?logo=github)](https://github.com/Nitsuya/AADisplay)
 ![Xposed Module](https://img.shields.io/badge/Xposed-Module-blue)
@@ -136,11 +136,11 @@ After leaving the car, connect USB and `adb pull` the file; remote adb does not 
 
 | Document | Content |
 |---|---|
-| [CHANGELOG](CHANGELOG.en.md) / [中文](CHANGELOG.md) | Version history and current state |
-| [NOTICE-AAP](NOTICE-AAP.en.md) / [中文](NOTICE-AAP.md) | Third-party code sources and licenses for the AAP route |
-| [ARCHITECTURE](docs/ARCHITECTURE.en.md) / [中文](docs/ARCHITECTURE.md) | Coolwalk left-rail reclaim and reconnect resolution |
-| [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.en.md) / [中文](docs/DEVELOPMENT_LOG.md) | Internal development log (not release notes) |
-| [docs/releases](docs/releases) | Historical release notes |
+| [CHANGELOG](CHANGELOG.md) / [中文](../../CHANGELOG.md) | Version history and current state |
+| [NOTICE-AAP](NOTICE-AAP.md) / [中文](../../NOTICE-AAP.md) | Third-party code sources and licenses for the AAP route |
+| [ARCHITECTURE](ARCHITECTURE.md) / [中文](../ARCHITECTURE.md) | Coolwalk left-rail reclaim and reconnect resolution |
+| [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md) / [中文](../DEVELOPMENT_LOG.md) | Internal development log (not release notes) |
+| [docs/releases](../releases) | Historical release notes |
 
 > Historical release notes are kept in their original Chinese as point-in-time records and are not
 > translated with the main docs. For current version status, see CHANGELOG.
@@ -162,8 +162,8 @@ kept locally by the maintainer and are not published with the repo. A bench resu
 reported as “bench pass, real car not verified”.
 
 This release targets Android Auto 18.1. Other AA versions, devices and real head units have not been
-fully validated. See [CHANGELOG](CHANGELOG.en.md) for item-by-item verification and
-[docs/releases](docs/releases) for per-version notes.
+fully validated. See [CHANGELOG](CHANGELOG.md) for item-by-item verification and
+[docs/releases](../releases) for per-version notes.
 
 ## Known system limitations
 
@@ -208,7 +208,7 @@ The AAP route references [lagXkjy/AADisplay](https://github.com/lagXkjy/AADispla
 [opencardev/aasdk](https://github.com/opencardev/aasdk).
 See [NOTICE-AAP](NOTICE-AAP.md) for the complete sources, versions, commits and license statements.
 
-The repository as a whole is distributed under the root [LICENSE](LICENSE) (GPL-3.0).
+The repository as a whole is distributed under the root [LICENSE](../../LICENSE) (GPL-3.0).
 
 ## Acknowledgements
 
@@ -217,6 +217,6 @@ The repository as a whole is distributed under the root [LICENSE](LICENSE) (GPL-
 - The Coolwalk facetbar / media placeholder chain comes from
   [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay/tree/AADisplay-Split-Lite), branch
   `AADisplay-Split-Lite`, author **qiang**, imported by path-scoped cherry-picks that preserve the
-  original author, commit time and SHA. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+  original author, commit time and SHA. See [ARCHITECTURE.md](ARCHITECTURE.md).
   Head-unit-side touch takeover is intentionally not imported: this fork controls projection from
   the phone floating panel.

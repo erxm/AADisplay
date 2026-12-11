@@ -1,6 +1,6 @@
 # AADisplay 架构：Coolwalk 左轨回收与重连分辨率
 
-[中文](ARCHITECTURE.md) | [English](ARCHITECTURE.en.md)
+[中文](ARCHITECTURE.md) | [English](en/ARCHITECTURE.md)
 
 > 原名 `COOLWALK_FACETBAR.md`。本文说明 Android Auto Coolwalk 左侧导航轨（FacetBar）
 > 为什么会让投屏出现黑边，以及模块如何把它折叠、回收，并在重连后重新结算分辨率。

@@ -1,6 +1,6 @@
 # AADisplay architecture: Coolwalk left-rail reclaim and reconnect resolution
 
-[中文](ARCHITECTURE.md) | [English](ARCHITECTURE.en.md)
+[中文](../ARCHITECTURE.md) | [English](ARCHITECTURE.md)
 
 > Formerly `COOLWALK_FACETBAR.md`. This document explains why the Android Auto Coolwalk left
 > navigation rail (FacetBar) causes black bars during projection, how the module collapses and

@@ -1,6 +1,6 @@
 # AAP route: third-party code sources and licenses
 
-[中文](NOTICE-AAP.md) | [English](NOTICE-AAP.en.md)
+[中文](../../NOTICE-AAP.md) | [English](NOTICE-AAP.md)
 
 This file explains which third-party code the AADisplay **AAP direct route** uses, the version/commit
 of each source, what was changed, and which content is downloaded at runtime rather than shipped in
@@ -10,7 +10,7 @@ In one sentence: the overall AAP approach and wireless connection implementation
 [lagXkjy/AADisplay](https://github.com/lagXkjy/AADisplay); the protocol stack is based on
 [prototux/AARE](https://github.com/prototux/AARE); the protobuf definitions come from
 [opencardev/aasdk](https://github.com/opencardev/aasdk). All three are GPL-3.0-family licenses.
-The repository as a whole is distributed under the root [LICENSE](LICENSE) (GPL-3.0).
+The repository as a whole is distributed under the root [LICENSE](../../LICENSE) (GPL-3.0).
 
 > **Applicability note**: in most cases the [lagXkjy branch](https://github.com/lagXkjy/AADisplay)
 > is more complete and more broadly applicable (audio, HUD, wireless auto-discovery, etc.). This

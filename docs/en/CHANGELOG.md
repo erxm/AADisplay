@@ -1,10 +1,10 @@
 # Changelog
 
-[中文](CHANGELOG.md) | [English](CHANGELOG.en.md)
+[中文](../../CHANGELOG.md) | [English](CHANGELOG.md)
 
 This file records **version-level changes**. Per-version release notes live in
-[docs/releases](docs/releases); internal development history, unreleased builds and debugging details
-live in [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md).
+[docs/releases](../releases); internal development history, unreleased builds and debugging details
+live in [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md).
 
 Version format: `0.24#18.1-e8` / `3036`, corresponding to `versionName` / `versionCode`.
 `#18.1` is the targeted Android Auto major version; `e8` is the module iteration.
@@ -13,7 +13,7 @@ Version format: `0.24#18.1-e8` / `3036`, corresponding to `versionName` / `versi
 
 ## 0.24#18.1-e8 — 2026-12-08 / 3036
 
-Full notes: [docs/releases/v0.24-18.1-e8.md](docs/releases/v0.24-18.1-e8.md).
+Full notes: [docs/releases/v0.24-18.1-e8.md](../releases/v0.24-18.1-e8.md).
 
 Status: **current release**. The debug build is installed; full on-device verification of the
 Chinese/English switch and the AAP first-frame diagnostics is still pending.
@@ -55,7 +55,7 @@ Chinese/English switch and the AAP first-frame diagnostics is still pending.
 
 ## 0.24#18.1-e7 — 2026-12-04 / 3035
 
-Full notes: [docs/releases/v0.24-18.1-e7.md](docs/releases/v0.24-18.1-e7.md).
+Full notes: [docs/releases/v0.24-18.1-e7.md](../releases/v0.24-18.1-e7.md).
 
 ### Highlights
 
@@ -79,7 +79,7 @@ Full notes: [docs/releases/v0.24-18.1-e7.md](docs/releases/v0.24-18.1-e7.md).
 
 ## 0.24#18.1-e6 — 2026-11-29 / 3034
 
-Full notes: [docs/releases/v0.24-18.1-e6.md](docs/releases/v0.24-18.1-e6.md).
+Full notes: [docs/releases/v0.24-18.1-e6.md](../releases/v0.24-18.1-e6.md).
 
 - **AAP MEDIA audio**: system_server captures the phone playback mix with `REMOTE_SUBMIX`; the app
   pulls it over AIDL and sends 20 ms PCM packets to the head unit. GUIDANCE, microphone and
@@ -97,7 +97,7 @@ needs retesting.
 
 ## 0.24#18.1-e5 — 2026-11-29 / 3033
 
-Full notes: [docs/releases/v0.24-18.1-e5.md](docs/releases/v0.24-18.1-e5.md).
+Full notes: [docs/releases/v0.24-18.1-e5.md](../releases/v0.24-18.1-e5.md).
 
 The first formal release combining route arbitration with AAP direct projection.
 
@@ -134,7 +134,7 @@ The first formal release combining route arbitration with AAP direct projection.
 
 ## 0.24#18.1-e4 — 2026-11-26 / 3018
 
-Full notes: [docs/releases/v0.24-18.1-e4.md](docs/releases/v0.24-18.1-e4.md).
+Full notes: [docs/releases/v0.24-18.1-e4.md](../releases/v0.24-18.1-e4.md).
 Baseline: `89d03f2` (tag `v0.24#17.8-e3`).
 
 ### Added
@@ -187,14 +187,14 @@ Full notes for older versions live in `docs/releases/`; the table below keeps on
 
 | Version | versionCode | Summary | Release notes |
 |---|---:|---|---|
-| `0.24#17.2-e2` | 3016 | Migrated to modern libxposed API; Compose constraint guard; portrait full-screen fix | [v0.24-17.2-e2](docs/releases/v0.24-17.2-e2.md) |
-| `0.24#17.2-e1` / `0.24` | 3012 | Coolwalk full-screen chain; phone floating task panel; eye-care/Gboard fixes | [v0.24.0](docs/releases/v0.24.0.md) |
-| `0.23#17.2-r5` | 3011 | Create the display directly with the AA `TextureView` surface; fixes 17.2 blank screen | [v0.23.6](docs/releases/v0.23.6.md) |
-| `0.23#16.8-r1` | 3006 | Independent Maps / Waze toggles; hook compatibility hardening | [v0.23.4](docs/releases/v0.23.4.md) |
-| `0.23.3` | — | Smart sidebar control flow; local IME policy | [v0.23.3](docs/releases/v0.23.3.md) |
-| `0.23.2` | — | Release-signing fallback; no forced return to launcher on disconnect | [v0.23.2](docs/releases/v0.23.2.md) |
-| `0.23.1` | — | Sidebar Back, PiP cleanup, API compatibility fixes | [v0.23.1](docs/releases/v0.23.1.md) |
-| `0.23.0` | — | TaskView size lock; Android Auto 16.6 compatibility | [v0.23.0](docs/releases/v0.23.0.md) |
+| `0.24#17.2-e2` | 3016 | Migrated to modern libxposed API; Compose constraint guard; portrait full-screen fix | [v0.24-17.2-e2](../releases/v0.24-17.2-e2.md) |
+| `0.24#17.2-e1` / `0.24` | 3012 | Coolwalk full-screen chain; phone floating task panel; eye-care/Gboard fixes | [v0.24.0](../releases/v0.24.0.md) |
+| `0.23#17.2-r5` | 3011 | Create the display directly with the AA `TextureView` surface; fixes 17.2 blank screen | [v0.23.6](../releases/v0.23.6.md) |
+| `0.23#16.8-r1` | 3006 | Independent Maps / Waze toggles; hook compatibility hardening | [v0.23.4](../releases/v0.23.4.md) |
+| `0.23.3` | — | Smart sidebar control flow; local IME policy | [v0.23.3](../releases/v0.23.3.md) |
+| `0.23.2` | — | Release-signing fallback; no forced return to launcher on disconnect | [v0.23.2](../releases/v0.23.2.md) |
+| `0.23.1` | — | Sidebar Back, PiP cleanup, API compatibility fixes | [v0.23.1](../releases/v0.23.1.md) |
+| `0.23.0` | — | TaskView size lock; Android Auto 16.6 compatibility | [v0.23.0](../releases/v0.23.0.md) |
 
 ---
 
@@ -210,4 +210,4 @@ Full notes for older versions live in `docs/releases/`; the table below keeps on
 | AAP first-frame diagnostics | Code complete; on-device walkthrough pending |
 | AA 18.3 | Static comparison only; device not upgraded |
 
-See [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md) for internal development history.
+See [DEVELOPMENT_LOG](DEVELOPMENT_LOG.md) for internal development history.
