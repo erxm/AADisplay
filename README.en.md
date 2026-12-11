@@ -110,6 +110,9 @@ hard-isolated.
   implemented.
 - When the car Bluetooth ACL connects, AAP starts automatically if `route=aap`, auto-connect is on,
   and permissions are granted. No need to open the app after a reboot.
+- On the first detection of the car with phone Wi-Fi off, the module turns Wi-Fi on once via root.
+  If you turn Wi-Fi off manually during that car connection, it will not be turned on automatically
+  again until the car has been disconnected for more than 60 seconds (a new trip).
 - Root keeper: checks `AapEgressService` every 30 seconds and starts it with root if missing. It only
   writes under `/data/adb` and never touches the system partition.
 

@@ -28,6 +28,13 @@ Chinese/English switch and the AAP first-frame diagnostics is still pending.
   and display readiness are written to the on-device route audit. First frame and focus are checked
   at 10 s and 30 s. Diagnostics only; reconnect, rebuild and encoding logic are unchanged.
 
+### Added (merged after the e8 release, without a version bump)
+
+- **AAP first-connection Wi-Fi enable**: when a known head unit connects over Bluetooth and phone
+  Wi-Fi is off, turn Wi-Fi on once via root. If the user turns Wi-Fi off manually during that trip,
+  it is not enabled automatically again for the rest of the connection. A disconnect longer than
+  60 seconds starts a new trip.
+
 ### Fixes (merged after the e8 release, without a version bump)
 
 - **AAP reconnect ignored a new ACL**: while an old RFCOMM attempt was still in flight, new ACL/WSEM

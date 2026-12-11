@@ -8,6 +8,7 @@ import com.google.android.material.color.DynamicColors
 import com.topjohnwu.superuser.Shell
 import io.github.nitsuya.aa.display.aap.AapAutoStartReceiver
 import io.github.nitsuya.aa.display.aap.AapRootKeeper
+import io.github.nitsuya.aa.display.aap.AapWifiAutoEnabler
 import io.github.nitsuya.aa.display.util.AADisplayConfig
 import io.github.nitsuya.aa.display.util.AppLanguage
 import io.github.nitsuya.aa.display.util.RemoteConfigMirror
@@ -46,6 +47,8 @@ class Application: android.app.Application() {
         // manifest receiver 是冷启动主路径；动态 receiver 只在进程活着时生效，
         // 但同时作为 OEM 拦 manifest 蓝牙广播时的诊断/兜底。
         AapAutoStartReceiver.registerDynamic(this)
+        // 首次上车自动打开 Wi-Fi：只注册状态监听和恢复会话，不会在单纯启动 App 时开 Wi-Fi。
+        AapWifiAutoEnabler.install(this)
         // AAP + root 常驻：App 一启动就确保 root keeper 存在；它也负责重启后拉起服务。
         AapRootKeeper.sync(this)
         // 语言初始化只影响 UI，放在连接链路之后并兜底：即使 AppCompat locale

@@ -345,11 +345,17 @@ class AapEgressService : Service() {
         try {
             Thread({
                 try {
+                    var targetPresent = device != null
                     val target = device ?: connector.findConnectedHeadUnits().firstOrNull()
+                        ?.also { targetPresent = true }
                         ?: if (probeBondedHeadUnit()) {
                             connector.bondedHeadUnits().firstOrNull().also { bonded ->
                                 if (bonded != null) {
-                                    RouteAuditLog.log("wireless probing bonded head unit ${bonded.address}")
+                                    targetPresent = connector.isAclConnected(bonded)
+                                    RouteAuditLog.log(
+                                        "wireless probing bonded head unit ${bonded.address} " +
+                                            "acl=$targetPresent"
+                                    )
                                 }
                             }
                         } else {
@@ -373,6 +379,15 @@ class AapEgressService : Service() {
                     if (route() != AapConsts.ROUTE_AAP || !autoOrManual()) {
                         RouteAuditLog.log("wireless handshake skipped: route/auto changed")
                         return@Thread
+                    }
+                    // 首次上车：Wi-Fi 关着时先用 root 打开一次；用户本会话手动关过后不再打开。
+                    // 只有确认车机当前在场（ACL 已连）时才操作，避免对“仅已配对”的
+                    // bonded probe 在车主不在车边时误开 Wi-Fi。
+                    if (targetPresent) {
+                        AapWifiAutoEnabler.onHeadUnitEvent(this, target.address, "connect")
+                        AapWifiAutoEnabler.ensureEnabledBlocking(this, target.address, 8_000L)
+                    } else {
+                        RouteAuditLog.log("wifi-auto: skip; target ACL not connected")
                     }
                     // 与 Android Auto 及 behead/AACS/aa-proxy-rs 一致：手机只做 RFCOMM 客户端。
                     // 不再主动 BluetoothHeadset.connect()：那会产生 HFP CONNECTION_STATE_CHANGED，
@@ -602,6 +617,14 @@ class AapEgressService : Service() {
                     RouteAuditLog.log(
                         "AA setup trigger action: device=${device?.address ?: "null"} " +
                             "inflight=${wirelessConnecting.get()}"
+                    )
+                }
+                if (device != null) {
+                    // WSEM/keeper 触发时接收器可能没跑过；这里补一次会话开始。
+                    AapWifiAutoEnabler.onHeadUnitEvent(
+                        this,
+                        device.address,
+                        "service:${intent.action}",
                     )
                 }
                 connectWireless(connector, device, fromAaSetup = fromAaSetup)

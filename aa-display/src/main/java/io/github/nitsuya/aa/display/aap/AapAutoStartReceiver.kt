@@ -205,6 +205,12 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                 return
             }
             AapHeadUnitMemory.remember(context, device.address)
+            AapWifiAutoEnabler.onHeadUnitEvent(
+                context,
+                device.address,
+                "receiver[$source]",
+                newAcl = action == BluetoothDevice.ACTION_ACL_CONNECTED,
+            )
             startService(context, device, source)
         }
 
@@ -296,6 +302,7 @@ class AapAutoStartReceiver : BroadcastReceiver() {
                     "name=${runCatching { device.name }.getOrNull()}"
             )
             AapHeadUnitMemory.remember(context, device.address)
+            AapWifiAutoEnabler.onHeadUnitEvent(context, device.address, "aa-setup")
             startService(context, device, source = "aa-setup", force = true)
         }
 
